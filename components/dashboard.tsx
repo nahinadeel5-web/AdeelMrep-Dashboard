@@ -188,7 +188,7 @@ export default function Dashboard() {
     try {
       const workbook = await parseWorkbook(file);
       if (!workbook.sheets.length) throw new Error("No usable worksheets were found.");
-      const best = workbook.sheets[0];
+      const best = workbook.sheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan/i.test(column)) && sheet.columns.some(column => /completed.*call|call.*completed/i.test(column))) || workbook.sheets[0];
       if (rows.length) {
         setPendingMerge({ name: best.name, rows: best.rows, columns: best.columns });
         setMessage("Choose whether to append this sheet to the current data or replace the dashboard.");
@@ -214,12 +214,13 @@ export default function Dashboard() {
 
   function replaceWithPending() {
     if (!pendingSheets.length) return;
+    const primary = pendingSheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan/i.test(column)) && sheet.columns.some(column => /completed.*call|call.*completed/i.test(column))) || pendingSheets[0];
     setSheets(pendingSheets);
-    setActiveSheetName(pendingSheets[0].name);
+    setActiveSheetName(primary.name);
     setFileName(pendingFileName);
     setPendingMerge(null); setPendingSheets([]); setPendingFileName("");
     setSearch(""); setMeasureChoice(""); setDimensionChoice(""); setGroupFilter(""); setPeriodFilter(""); setPage(0);
-    setMessage("Dashboard replaced with " + pendingSheets[0].rows.length.toLocaleString() + " records.");
+    setMessage("Dashboard replaced with " + primary.rows.length.toLocaleString() + " records.");
   }
 
   function appendPending() {
