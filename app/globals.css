@@ -268,3 +268,14 @@ tbody tr:hover{background:#f1f8f7}
 .mr-highlight small{font-size:12px}
 @media(max-width:1050px){.mr-team-highlights{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.brand small{display:none}.mr-team-highlights{grid-template-columns:1fr}.mr-spark{display:none}.mr-reference-chart{min-width:540px}.mr-chart{overflow-x:auto}}
+
+.mr-flag-heading{margin:20px 0 8px;color:#62758a;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.mr-flag-row{display:grid;grid-template-columns:40px minmax(50px,1fr) 30px;align-items:center;gap:10px;margin-top:11px;color:#62758a;font-size:11px;font-weight:700}
+.mr-flag-row>div{height:11px;background:#e9eff6;border-radius:10px;overflow:hidden}
+.mr-flag-row>div>i{display:block;height:100%;background:#e79945;border-radius:10px}
+.mr-flag-row>b{text-align:right;color:#152c46}
+.mr-location-rails{display:grid;gap:13px;margin:0 6px 10px}
+.mr-location-rails>div>div:first-child{display:flex;justify-content:space-between;gap:10px;color:#62758a;font-size:11px}
+.mr-location-rails b{color:#152c46}
+.mr-location-rails .mr-rail{margin:6px 0 0;height:7px}
+@media(max-width:700px){.mr-team-highlights{grid-template-columns:1fr}.mr-flag-row{grid-template-columns:34px minmax(50px,1fr) 25px}}
