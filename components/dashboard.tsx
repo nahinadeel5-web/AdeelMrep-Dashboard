@@ -1,300 +1,481 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
-import * as XLSX from "xlsx";
-import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowDownToLine, BarChart3, CheckCircle2, Database, Medal, Search, SlidersHorizontal, Sparkles, Trophy, UploadCloud, Users, X } from "lucide-react";
-type Row=Record<string,string|number|boolean|null>;
-const palette=["#0ca995","#afc6ec","#e79945","#527fd7","#8aa6b8","#c4d5e6"];
-const clean=(v:unknown)=>v===null||v===undefined?"":String(v).trim();
-const isNum=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
-const numericValue=(row:Row,key:string):number=>{const value=row[key];return typeof value==="number"&&Number.isFinite(value)?value:0};
-const fmt=(n:number)=>new Intl.NumberFormat("en",{maximumFractionDigits:1}).format(n);
-const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-function dateValue(v:unknown){if(v instanceof Date)return v.toISOString().slice(0,10);const s=clean(v);if(!s)return "";if(/^\d{4}[-/]\d{1,2}/.test(s))return s.slice(0,10).replaceAll("/","-");const d=new Date(s);return !Number.isNaN(d.getTime())&&s.length>5?d.toISOString().slice(0,10):""}
-function fieldScore(c:string,words:string[]){const n=norm(c);return words.reduce((a,w)=>a+(n.includes(w)?1:0),0)}
-function Panel({title,subtitle,children,action}:{title:string;subtitle?:string;children:React.ReactNode;action?:React.ReactNode}){return <section className="panel min-w-0 p-5"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold text-[#17243a]">{title}</h2>{subtitle&&<p className="mt-1 text-xs text-[#89958b]">{subtitle}</p>}</div>{action}</div>{children}</section>}
-function Metric({label,value,note,icon}:{label:string;value:string;note:string;icon:React.ReactNode}){return <div className="panel p-4"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-[#78847b]">{label}</span><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#eff4eb] text-[#3568e8]">{icon}</span></div><div className="mt-3 text-2xl font-bold tracking-tight text-[#17243a]">{value}</div><div className="mt-1 text-[10px] text-[#98a198]">{note}</div></div>}
-const axisTick={fontSize:10,fill:"#858b81",fontFamily:"Inter, ui-sans-serif, system-ui"};
-const gridStroke="#e5ebf2";
-const tooltipStyle={border:"1px solid #e8e1d8",borderRadius:12,boxShadow:"0 14px 38px rgba(49,42,32,.12)",fontSize:12,padding:"11px 14px",background:"#ffffff",color:"#152c46"};
 
-function downloadDashboardReport(fileName:string,columns:string[],rows:Row[]){
- const doc=document.implementation.createHTMLDocument(fileName||"Interactive dashboard");
- const style=doc.createElement("style");
- style.textContent="body{font:14px system-ui;background:#f4f6f2;color:#17243a;margin:0;padding:30px}main{max-width:1200px;margin:auto;background:white;padding:24px;border-radius:16px}pre{white-space:pre-wrap;overflow:auto;background:#f7f9f6;padding:16px;border-radius:10px}";
- doc.head.appendChild(style);
- const rootElement=doc.createElement("main");
- const heading=doc.createElement("h1");
- heading.textContent=fileName||"Interactive dashboard";
- const summary=doc.createElement("p");
- summary.textContent=new Intl.NumberFormat("en").format(rows.length)+" records · "+columns.length+" fields";
- const subheading=doc.createElement("h2");
- subheading.textContent="Exported dashboard data";
- const pre=doc.createElement("pre");
- pre.textContent=JSON.stringify({columns,rows},null,2);
- rootElement.append(heading,summary,subheading,pre);
- doc.body.appendChild(rootElement);
- const html="<!doctype html>"+new XMLSerializer().serializeToString(doc.documentElement);
- const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
- const anchor=document.createElement("a");
- anchor.href=url;
- anchor.download="interactive-dashboard.html";
- anchor.click();
- window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+import { useMemo, useRef, useState } from "react";
+import {
+  Activity, ArrowDownToLine, BarChart3, CalendarDays, CheckCircle2, ChevronDown,
+  Database, FileSpreadsheet, Filter, Layers3, Search, Sparkles, Table2,
+  TrendingUp, UploadCloud, Users, X
+} from "lucide-react";
+import {
+  Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart,
+  Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis
+} from "recharts";
+
+type CellValue = string | number | boolean | null;
+type Row = Record<string, CellValue>;
+type SheetData = { name: string; columns: string[]; rows: Row[] };
+type ParsedWorkbook = { sheets: SheetData[] };
+
+const COLORS = ["#0b8f83", "#4c78a8", "#e39a50", "#7c8fbd", "#80a99d", "#bd8b9c", "#9aabbd"];
+const clean = (value: unknown) => value === null || value === undefined ? "" : String(value).trim();
+const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const format = (value: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(value);
+
+function numeric(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value !== "string") return null;
+  let text = value.trim();
+  if (!text) return null;
+  const negative = /^\(.*\)$/.test(text);
+  text = text.replace(/[,$£€¥₹%\s()]/g, "");
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? (negative ? -Math.abs(parsed) : parsed) : null;
 }
 
-export default function Dashboard(){
- const input=useRef<HTMLInputElement>(null);
- const [rows,setRows]=useState<Row[]>([]),[columns,setColumns]=useState<string[]>([]),[fileName,setFileName]=useState("");
- const [filters,setFilters]=useState<Record<string,string>>({}),[search,setSearch]=useState(""),[progress,setProgress]=useState(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- const [page,setPage]=useState(0),[showAllFields,setShowAllFields]=useState(false),[selectedMeasure,setSelectedMeasure]=useState(""),[selectedDimension,setSelectedDimension]=useState(""),[showControls,setShowControls]=useState(false);
- const [brief,setBrief]=useState(""),[appliedBrief,setAppliedBrief]=useState("");
- const [aiPlan,setAiPlan]=useState<{title:string;dimensions:string[];measures:string[];sections:{title:string;dimension:string;measure:string;chart:string;reason:string}[];insights:string[]}|null>(null);
- const [aiBusy,setAiBusy]=useState(false),[aiError,setAiError]=useState("");
- const [pendingMerge,setPendingMerge]=useState<{fileName:string;rows:Row[];columns:string[];mapped:Record<string,string>;newColumns:string[];duplicates:number}|null>(null);
- const workerParse=(file:File)=>new Promise<{rows:Row[];columns:string[]}>((resolve,reject)=>{const worker=new Worker(new URL("../workers/workbook.worker.ts",import.meta.url));worker.onmessage=(e:MessageEvent)=>{if(e.data.type==="progress"){setProgress(e.data.value);return}worker.terminate();e.data.type==="error"?reject(new Error(e.data.message)):resolve(e.data)};worker.onerror=()=>{worker.terminate();reject(new Error("Workbook parsing stopped. Try closing other browser tabs."))};file.arrayBuffer().then(buffer=>worker.postMessage({buffer},[buffer])).catch(reject)});
- function buildMergePreview(incoming:{rows:Row[];columns:string[]},name:string){
-  const existingByNorm=new Map(columns.map(c=>[norm(c),c]));
-  const mapped:Record<string,string>={};const newColumns:string[]=[];
-  incoming.columns.forEach(c=>{const match=existingByNorm.get(norm(c));if(match)mapped[c]=match;else{mapped[c]=c;newColumns.push(c)}});
-  const union=[...columns,...newColumns];
-  const signature=(r:Row)=>union.map(c=>norm(clean(r[c]))).join("\\u241f");
-  const seen=new Set(rows.map(signature));let duplicates=0;
-  incoming.rows.forEach(r=>{const candidate:Row={};incoming.columns.forEach(c=>candidate[mapped[c]]=r[c]??null);if(seen.has(signature(candidate)))duplicates++;else seen.add(signature(candidate))});
-  setPendingMerge({fileName:name,rows:incoming.rows,columns:incoming.columns,mapped,newColumns,duplicates});
- }
- async function upload(file?:File){if(!file)return;if(file.size>300*1024*1024){setMessage("File exceeds the 300 MB target size.");return}setBusy(true);setProgress(0);setMessage("");try{const data=await workerParse(file);if(!data.rows.length)throw new Error("No data rows were found.");if(rows.length){buildMergePreview(data,file.name);setMessage("New file analysed. Review the merge preview before adding its records.");}else{setRows(data.rows);setColumns(data.columns);setFileName(file.name);setFilters({});setSearch("");setPage(0);setSelectedMeasure("");setSelectedDimension("");setMessage("Analysis complete. "+fmt(data.rows.length)+" records and "+data.columns.length+" fields detected.")}}catch(e){setMessage(e instanceof Error?e.message:"Could not analyse this workbook.")}finally{setBusy(false);setProgress(0);if(input.current)input.current.value=""}}
- function applyMerge(){if(!pendingMerge)return;const {rows:incoming,columns:incomingColumns,mapped,newColumns,fileName:incomingName}=pendingMerge;const mergedColumns=[...columns,...newColumns];const signature=(r:Row)=>mergedColumns.map(c=>norm(clean(r[c]))).join("\\u241f");const seen=new Set(rows.map(signature));const additions:Row[]=[];let skipped=0;incoming.forEach(source=>{const candidate:Row={};incomingColumns.forEach(c=>candidate[mapped[c]]=source[c]??null);const key=signature(candidate);if(seen.has(key)){skipped++;return}seen.add(key);additions.push(candidate)});setRows(current=>[...current,...additions]);setColumns(mergedColumns);setFileName(current=>current+" + "+incomingName);setFilters({});setSearch("");setPage(0);setSelectedMeasure("");setSelectedDimension("");setPendingMerge(null);setMessage("Added "+fmt(additions.length)+" records from "+incomingName+". Skipped "+fmt(skipped)+" exact duplicate rows.");}
- const numericCols=useMemo(()=>columns.filter(c=>{const values=rows.map(r=>r[c]);const numeric=values.filter(isNum).length;return numeric>=Math.max(1,Math.ceil(rows.length*.55))}),[columns,rows]);
- const categorical=useMemo(()=>columns.filter(c=>!numericCols.includes(c)&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size>1&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size<=150),[columns,numericCols,rows]);
- const dateCol=useMemo(()=>columns.find(c=>fieldScore(c,["date","month","period","week","day"])>0&&rows.filter(r=>dateValue(r[c])).length>=Math.max(2,Math.ceil(rows.length*.25)))||columns.find(c=>rows.filter(r=>dateValue(r[c])).length>=Math.max(2,Math.ceil(rows.length*.6))),[columns,rows]);
- const teamCol=useMemo(()=>columns.find(c=>fieldScore(c,["team","sales rep","representative","territory","group","unit","district","branch"])>0&&categorical.includes(c))||columns.find(c=>fieldScore(c,["rep","employee","staff","owner"])>0&&categorical.includes(c)),[columns,categorical]);
- const dimensionCols=useMemo(()=>categorical.filter(c=>c!==dateCol).sort((a,b)=>{const score=(c:string)=>fieldScore(c,["team","month","zone","region","area","branch","territory","employee","rep","status","product","category","department"]);return score(b)-score(a)}),[categorical,dateCol]);
- const filtered=useMemo(()=>rows.filter(r=>Object.entries(filters).every(([c,v])=>!v||clean(r[c])===v)&&columns.every(c=>!search||clean(r[c]).toLowerCase().includes(search.toLowerCase()))),[rows,filters,search,columns]);
- const suggestedMeasure=useMemo(()=>[...numericCols].sort((a,b)=>{const score=(c:string)=>fieldScore(c,["actual","completed","sales","revenue","amount","achievement","attainment","calls","volume","quantity","score","total"])*3-fieldScore(c,["id","code","year","month","day","target","planned","budget"]);return score(b)-score(a)})[0],[numericCols]);
- const measure=numericCols.includes(selectedMeasure)?selectedMeasure:(aiPlan?.measures.find(c=>numericCols.includes(c))||suggestedMeasure);
- const sum=measure?filtered.reduce((a,r)=>a+numericValue(r,measure),0):0;
- const measurePairs=useMemo(()=>{
-  const actualWords=["actual","completed","complete","achieved","done","delivered","visited","attended"];
-  const planWords=["planned","plan","target","budget","expected","scheduled"];
-  const actuals=numericCols.filter(c=>actualWords.some(w=>norm(c).includes(w)));
-  const plans=numericCols.filter(c=>planWords.some(w=>norm(c).includes(w)));
-  return actuals.map(actual=>{
-   const a=norm(actual).replace(/actual|completed|complete|achieved|done|delivered|visited|attended/g,"").replace(/calls?/g,"").trim();
-   const planned=plans.map(plan=>({plan,score:fieldScore(plan,["call","visit","sale","order","meeting","target","plan"])+(a&&norm(plan).includes(a)?4:0)})).sort((x,y)=>y.score-x.score)[0];
-   return planned?{actual,planned:planned.plan}:null;
-  }).filter((x):x is {actual:string;planned:string}=>Boolean(x));
- },[numericCols]);
- const performanceMetrics=useMemo(()=>measurePairs.map(pair=>{
-  const planned=filtered.reduce((n,r)=>n+numericValue(r,pair.planned),0);
-  const actual=filtered.reduce((n,r)=>n+numericValue(r,pair.actual),0);
-  return {...pair,plannedTotal:planned,actualTotal:actual,attainment:planned?actual/planned*100:0};
- }).filter(x=>x.plannedTotal!==0||x.actualTotal!==0),[measurePairs,filtered]);
+function dateKey(value: unknown): string {
+  const text = clean(value);
+  if (!text) return "";
+  if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(text)) {
+    const parts = text.slice(0, 10).split(/[-/]/).map(Number);
+    return parts.length === 3 ? [parts[0], String(parts[1]).padStart(2, "0"), String(parts[2]).padStart(2, "0")].join("-") : "";
+  }
+  const dmy = text.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{2,4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]), month = Number(dmy[2]), year = Number(dmy[3].length === 2 ? "20" + dmy[3] : dmy[3]);
+    if (day <= 31 && month <= 12) return [year, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-");
+  }
+  const parsed = new Date(text);
+  if (!Number.isNaN(parsed.getTime()) && text.length >= 6) {
+    return [parsed.getFullYear(), String(parsed.getMonth() + 1).padStart(2, "0"), String(parsed.getDate()).padStart(2, "0")].join("-");
+  }
+  const monthYear = text.match(/^([A-Za-z]{3,9})[ ,/-]+(\d{4})$/);
+  if (monthYear) {
+    const month = new Date(monthYear[1] + " 1, 2000").getMonth() + 1;
+    if (month > 0) return monthYear[2] + "-" + String(month).padStart(2, "0") + "-01";
+  }
+  return "";
+}
 
- const dateTrend=useMemo(()=>{if(!dateCol)return[];const m=new Map<string,{label:string;records:number;value:number}>();for(const r of filtered){const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)continue;const k=d.length>=7?d.slice(0,7):d;const x=m.get(k)||{label:k,records:0,value:0};x.records++;if(measure)x.value+=numericValue(r,measure);m.set(k,x)}return [...m.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24)},[filtered,dateCol,measure]);
- const categoryCol=dimensionCols.includes(selectedDimension)?selectedDimension:dimensionCols[0];
- const pairedComparison=useMemo(()=>{
-  const dimension=teamCol||categoryCol;
-  if(!dimension||!measurePairs.length)return [];
-  const pair=measurePairs[0],groups=new Map<string,{name:string;planned:number;actual:number}>();
-  filtered.forEach(r=>{const name=clean(r[dimension])||"Unassigned";const x=groups.get(name)||{name,planned:0,actual:0};x.planned+=numericValue(r,pair.planned);x.actual+=numericValue(r,pair.actual);groups.set(name,x)});
-  return [...groups.values()].sort((a,b)=>b.actual-a.actual).slice(0,12);
- },[teamCol,categoryCol,measurePairs,filtered]);
- const distribution=useMemo(()=>{if(!categoryCol)return[];const m=new Map<string,number>();filtered.forEach(r=>{const k=clean(r[categoryCol])||"Blank";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10)},[filtered,categoryCol]);
- const comparisons=useMemo(()=>{const dim=teamCol||categoryCol;if(!dim)return[];const m=new Map<string,{name:string;records:number;value:number}>();filtered.forEach(r=>{const k=clean(r[dim])||"Blank";const x=m.get(k)||{name:k,records:0,value:0};x.records++;if(measure)x.value+=numericValue(r,measure);m.set(k,x)});return [...m.values()].sort((a,b)=>b.value-a.value).slice(0,20)},[filtered,teamCol,categoryCol,measure]);
- const leaderboard=useMemo(()=>{if(!teamCol)return[];const m=new Map<string,{name:string;records:number;total:number;average:number}>();filtered.forEach(r=>{const k=clean(r[teamCol])||"Unassigned";const x=m.get(k)||{name:k,records:0,total:0,average:0};x.records++;if(measure)x.total+=numericValue(r,measure);m.set(k,x)});return [...m.values()].map(x=>({...x,average:x.records?x.total/x.records:0})).sort((a,b)=>b.total-a.total)},[filtered,teamCol,measure]);
- const requestedDimensions=useMemo(()=>{
-  if(aiPlan?.dimensions.length)return aiPlan.dimensions.filter(c=>dimensionCols.includes(c));
-  const prompt=norm(appliedBrief);
-  const broad=/\b(all|every|everything|comprehensive|complete|full|detailed|many|more)\b/.test(prompt);
-  const intents=[
-   {words:["team","teams","group","department","squad"],fields:["team","group","department","rep"]},
-   {words:["zone","zones","region","regional","area","territory"],fields:["zone","region","area","territory","district"]},
-   {words:["employee","employees","staff","person","people","performer","representative"],fields:["employee","staff","person","name","rep","owner"]},
-   {words:["product","products","item","category","brand"],fields:["product","item","category","brand"]},
-   {words:["status","critical","quality","location","ontime"],fields:["status","critical","quality","location","on time"]},
-   {words:["month","monthly","date","trend","time","daily","weekly"],fields:["month","date","period","week","day"]}
-  ];
-  const words=prompt.split(" ").filter(Boolean);
-  const scored=dimensionCols.map((field,index)=>{
-   const name=norm(field);
-   const direct=words.reduce((n,w)=>n+(w.length>2&&(name.includes(w)||w.includes(name))?4:0),0);
-   const semantic=intents.reduce((n,intent)=>n+(intent.words.some(w=>prompt.includes(w))&&intent.fields.some(w=>name.includes(w))?6:0),0);
-   return {field,index,score:direct+semantic};
-  }).sort((a,b)=>b.score-a.score||a.index-b.index);
-  const matched=scored.filter(x=>x.score>0);
-  return (matched.length?matched:scored).slice(0,broad?8:5).map(x=>x.field);
- },[dimensionCols,appliedBrief,aiPlan]);
- const extraBreakdowns=useMemo(()=>requestedDimensions.filter(c=>c!==categoryCol&&c!==teamCol).map(field=>{
-  const m=new Map<string,{name:string;records:number;total:number}>();
-  filtered.forEach(r=>{const name=clean(r[field])||"Blank";const x=m.get(name)||{name,records:0,total:0};x.records++;if(measure)x.total+=numericValue(r,measure);m.set(name,x)});
-  return {field,data:[...m.values()].sort((a,b)=>(measure?b.total-a.total:b.records-a.records)).slice(0,10)};
- }),[requestedDimensions,categoryCol,teamCol,filtered,measure]);
- const rankingColumn=useMemo(()=>columns.find(c=>!numericCols.includes(c)&&fieldScore(c,["employee","staff","person","representative","rep","agent","officer","name"])>0&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size>1)||"",[columns,numericCols,rows]);
- const rankings=useMemo(()=>{
-  if(!rankingColumn||!measure)return [];
-  const groups=new Map<string,{name:string;records:number;total:number}>();
-  filtered.forEach(r=>{const name=clean(r[rankingColumn]);if(!name)return;const x=groups.get(name)||{name,records:0,total:0};x.records++;x.total+=numericValue(r,measure);groups.set(name,x)});
-  return [...groups.values()].sort((a,b)=>b.total-a.total);
- },[rankingColumn,measure,filtered]);
- const wantsRankings=/\b(top|bottom|rank|ranking|performer|employee|staff)\b/.test(norm(appliedBrief));
+function shortPeriod(value: string) {
+  const match = value.match(/^(\d{4})-(\d{2})/);
+  if (!match) return value;
+  return new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleDateString("en", { month: "short", year: "2-digit" });
+}
 
- const zoneCol=useMemo(()=>columns.find(c=>fieldScore(c,["zone","region","territory","area","district"])>0&&categorical.includes(c))||"",[columns,categorical]);
- const statusCol=useMemo(()=>columns.find(c=>fieldScore(c,["status","location","type","category","channel","class"])>0&&categorical.includes(c))||"",[columns,categorical]);
- const monthlyPairTrend=useMemo(()=>{
-  if(!dateCol||!measurePairs.length)return [];
-  const pair=measurePairs[0],groups=new Map<string,{label:string;planned:number;actual:number}>();
-  filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const key=raw.length>=7?raw.slice(0,7):raw;const x=groups.get(key)||{label:key,planned:0,actual:0};x.planned+=numericValue(r,pair.planned);x.actual+=numericValue(r,pair.actual);groups.set(key,x)});
-  return [...groups.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-18).map(x=>({...x,attainment:x.planned?x.actual/x.planned*100:0}));
- },[dateCol,measurePairs,filtered]);
- const dailyTrend=useMemo(()=>{
-  if(!dateCol||!measure)return [];
-  const groups=new Map<string,{label:string;value:number}>();
-  filtered.forEach(r=>{const raw=dateValue(r[dateCol]);if(!raw)return;const x=groups.get(raw)||{label:raw,value:0};x.value+=numericValue(r,measure);groups.set(raw,x)});
-  return [...groups.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-21);
- },[dateCol,measure,filtered]);
- const stackedTrend=useMemo(()=>{
-  if(!dateCol||!statusCol||!measure)return {keys:[] as string[],data:[] as Record<string,string|number>[]};
-  const keys=[...new Set(filtered.map(r=>clean(r[statusCol])).filter(Boolean))].slice(0,4);
-  if(keys.length<2)return {keys:[] as string[],data:[] as Record<string,string|number>[]};
-  const groups=new Map<string,Record<string,string|number>>();
-  filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const label=raw.length>=7?raw.slice(0,7):raw;const key=clean(r[statusCol]);if(!keys.includes(key))return;const x=groups.get(label)||Object.fromEntries([["label",label],...keys.map(k=>[k,0])]) as Record<string,string|number>;x[key]=Number(x[key]||0)+numericValue(r,measure);groups.set(label,x)});
-  return {keys,data:[...groups.values()].sort((a,b)=>String(a.label).localeCompare(String(b.label))).slice(-18)};
- },[dateCol,statusCol,measure,filtered]);
- const zoneComparison=useMemo(()=>{
-  if(!zoneCol)return [];
-  const m=new Map<string,{name:string;records:number;value:number}>();
-  filtered.forEach(r=>{const name=clean(r[zoneCol])||"Unassigned";const x=m.get(name)||{name,records:0,value:0};x.records++;if(measure)x.value+=numericValue(r,measure);m.set(name,x)});
-  return [...m.values()].sort((a,b)=>b.value-a.value);
- },[zoneCol,filtered,measure]);
+function scoreName(name: string, terms: string[]) {
+  const field = normalise(name);
+  return terms.reduce((score, term) => score + (field.includes(term) ? 1 : 0), 0);
+}
 
+function Panel({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
 
- const findField=(words:string[],numericOnly=false)=>columns.find(c=>fieldScore(c,words)>0&&(!numericOnly||numericCols.includes(c)))||"";
- const plannedCol=measurePairs[0]?.planned||findField(["planned calls","calls planned","call plan","target calls","planned"],true);
- const completedCol=measurePairs[0]?.actual||findField(["completed calls","calls completed","actual calls","calls done","completed"],true);
- const employeeCol=findField(["employee name","staff name","employee","officer name","representative","agent","employee id"]);
- const cpCol=findField(["last contact point","contact point","last cp","cp name","point name"]);
- const criticalCol=findField(["critical cp","critical contact","critical point","cp critical"]);
- const locationCol=findField(["location status","cp location","on off location","location type","on location","off location"]);
- const qualityCol=findField(["contact point quality","cp quality","quality score","record quality","data quality"]);
- const criticalRows=useMemo(()=>filtered.filter(r=>{const raw=criticalCol?clean(r[criticalCol]):"";const vals=[raw,cpCol?clean(r[cpCol]):"",statusCol?clean(r[statusCol]):""].join(" ").toLowerCase();return /critical|yes|true|flagged/.test(vals)||(criticalCol&&numericValue(r,criticalCol)>0)}),[filtered,criticalCol,cpCol,statusCol]);
- const monthlyScorecard=useMemo(()=>{
-  if(!dateCol)return [];
-  const m=new Map<string,{month:string;planned:number;completed:number;records:number;critical:number}>();
-  filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const key=raw.length>=7?raw.slice(0,7):raw;const x=m.get(key)||{month:key,planned:0,completed:0,records:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(criticalCol&&/critical/i.test(clean(r[criticalCol])))x.critical++;else if(criticalCol&&numericValue(r,criticalCol)>0)x.critical+=numericValue(r,criticalCol);m.set(key,x)});
-  return [...m.values()].sort((a,b)=>a.month.localeCompare(b.month)).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
- },[filtered,dateCol,plannedCol,completedCol,criticalCol]);
- const dailyCritical=useMemo(()=>{
-  if(!dateCol||!criticalRows.length)return [];
-  const m=new Map<string,{day:string;on:number;off:number}>();
-  criticalRows.forEach(r=>{const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)return;const x=m.get(d)||{day:d,on:0,off:0};const loc=(locationCol?clean(r[locationCol]):"").toLowerCase();if(/off/.test(loc))x.off++;else x.on++;m.set(d,x)});
-  return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-31);
- },[dateCol,criticalRows,locationCol]);
- const teamScorecard=useMemo(()=>{
-  if(!teamCol)return [];
-  const m=new Map<string,{team:string;records:number;planned:number;completed:number;critical:number}>();
-  filtered.forEach(r=>{const name=clean(r[teamCol])||"Unassigned";const x=m.get(name)||{team:name,records:0,planned:0,completed:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(criticalCol&&/critical/i.test(clean(r[criticalCol])))x.critical++;m.set(name,x)});
-  return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
- },[filtered,teamCol,plannedCol,completedCol,criticalCol]);
- const zoneScorecard=useMemo(()=>{
-  if(!zoneCol)return [];
-  const m=new Map<string,{zone:string;records:number;planned:number;completed:number}>();
-  filtered.forEach(r=>{const name=clean(r[zoneCol])||"Unassigned";const x=m.get(name)||{zone:name,records:0,planned:0,completed:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);m.set(name,x)});
-  return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
- },[filtered,zoneCol,plannedCol,completedCol]);
- const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=clean(r[locationCol])||"Unspecified";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol]);
- const callTotal=completedCol?filtered.reduce((n,r)=>n+numericValue(r,completedCol),0):0;
- const plannedTotal=plannedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCol),0):0;
- const attainment=plannedTotal?callTotal/plannedTotal*100:0;
- const contactQuality=qualityCol?filtered.reduce((n,r)=>n+numericValue(r,qualityCol),0)/Math.max(1,filtered.filter(r=>isNum(r[qualityCol])).length):0;
- const lastContactCounts=useMemo(()=>{if(!cpCol)return[];const m=new Map<string,number>();filtered.forEach(r=>{const k=clean(r[cpCol])||"Unspecified";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,8)},[filtered,cpCol]);
+function MetricCard({ label, value, note, icon, primary = false }: { label: string; value: string; note: string; icon: React.ReactNode; primary?: boolean }) {
+  return (
+    <article className={"metric-card" + (primary ? " metric-primary" : "")}>
+      <div className="metric-top"><span>{label}</span><i>{icon}</i></div>
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </article>
+  );
+}
 
- const table=filtered.slice(page*25,(page+1)*25);
- const filtersAvailable=[...new Set([dateCol,...dimensionCols])].filter((x):x is string=>Boolean(x)).slice(0,12);
- function setFilter(c:string,v:string){setFilters(p=>({...p,[c]:v}));setPage(0)}
- function exportXlsx(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(filtered),"Filtered data");XLSX.writeFile(wb,"insight-workspace-data.xlsx")}
- function exportDashboard(){
-  downloadDashboardReport(fileName,columns,filtered);
-  setMessage("Standalone dashboard data report downloaded.");
- }
- async function generateWithAI(){
-  if(!brief.trim()||!columns.length)return;
-  setAiBusy(true);setAiError("");setAiPlan(null);
-  try{
-   const response=await fetch("/api/gemini",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({brief:brief.trim(),columns,numericColumns:numericCols,categoricalColumns:categorical,rowCount:rows.length})});
-   const result=await response.json();
-   if(!response.ok)throw new Error(result.error||"Gemini could not create a dashboard plan.");
-   setAiPlan(result);setAppliedBrief(brief.trim());setSelectedMeasure(result.measures?.[0]||"");setSelectedDimension(result.dimensions?.[0]||"");
-   setMessage("Gemini created a dashboard plan. All chart values are calculated locally from your workbook.");
-  }catch(error){setAiError(error instanceof Error?error.message:"Could not connect to Gemini.");}
-  finally{setAiBusy(false);}
- }
- return (
-  <main className="min-h-screen dashboard-shell"><header className="sticky top-0 z-30 border-b border-[#e5eae4] bg-white/95 backdrop-blur dashboard-topbar"><div className="mx-auto flex h-[70px] max-w-[1550px] items-center justify-between px-5 lg:px-9 dashboard-topbar-inner"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#3568e8] text-[#d7f49a] dashboard-brand-mark"><Activity size={21}/></div><div><b className="text-sm">Insight Workspace</b><div className="text-[11px] text-[#849087]">Dynamic business intelligence</div></div></div><div className="flex items-center gap-2"><span className="hidden text-xs text-[#819080] sm:block">{rows.length?fmt(rows.length)+" records analysed":"Ready for a workbook"}</span><button onClick={()=>input.current?.click()} className="flex items-center gap-2 rounded-xl bg-[#3568e8] px-4 py-2.5 text-xs font-semibold text-white"><UploadCloud size={15}/> Upload workbook</button><input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={e=>upload(e.target.files?.[0])}/></div></div></header>
- <div className="mx-auto max-w-[1550px] px-5 py-7 lg:px-9 dashboard-page">{pendingMerge&&<section className="mb-6 rounded-2xl border border-[#d8e5dc] bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#147d78]">Incoming workbook · merge preview</p><h2 className="mt-1 text-xl font-bold text-[#17243a]">Review before adding data</h2><p className="mt-1 text-xs text-[#78847b]">{pendingMerge.fileName} · {fmt(pendingMerge.rows.length)} incoming records</p></div><button onClick={()=>setPendingMerge(null)} className="rounded-lg border px-3 py-2 text-xs font-semibold">Cancel</button></div><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#f5f8f4] p-3"><div className="text-[10px] uppercase text-[#829187]">Matching columns</div><div className="mt-1 text-2xl font-bold text-[#17243a]">{Object.keys(pendingMerge.mapped).length-pendingMerge.newColumns.length}</div></div><div className="rounded-xl bg-[#f5f8f4] p-3"><div className="text-[10px] uppercase text-[#829187]">New columns</div><div className="mt-1 text-2xl font-bold text-[#17243a]">{pendingMerge.newColumns.length}</div></div><div className="rounded-xl bg-[#f5f8f4] p-3"><div className="text-[10px] uppercase text-[#829187]">Exact duplicate rows</div><div className="mt-1 text-2xl font-bold text-[#17243a]">{pendingMerge.duplicates}</div></div></div><div className="mt-4"><p className="mb-2 text-xs font-semibold text-[#526457]">Column mapping</p><div className="max-h-44 overflow-auto rounded-lg border border-[#e7ece6]"><table className="w-full text-left text-xs"><thead className="bg-[#f8faf7] text-[#89958b]"><tr><th className="px-3 py-2">Incoming column</th><th className="px-3 py-2">Will be stored as</th><th className="px-3 py-2">Match</th></tr></thead><tbody>{pendingMerge.columns.map(c=><tr key={c} className="border-t border-[#edf1ed]"><td className="px-3 py-2">{c}</td><td className="px-3 py-2 font-semibold">{pendingMerge.mapped[c]}</td><td className="px-3 py-2">{pendingMerge.newColumns.includes(c)?"New field":"Matched"}</td></tr>)}</tbody></table></div></div><p className="mt-3 text-[11px] leading-5 text-[#78847b]">Rows are appended, matching column names are aligned, new columns are retained, and only exact duplicate rows are skipped. No existing records will be overwritten.</p><div className="mt-4 flex flex-wrap justify-end gap-2"><button onClick={()=>setPendingMerge(null)} className="rounded-xl border border-[#dfe6df] px-4 py-2.5 text-xs font-semibold">Keep current dashboard</button><button onClick={applyMerge} className="rounded-xl bg-[#3568e8] px-4 py-2.5 text-xs font-semibold text-white">Confirm and add records</button></div></section>}{!rows.length?<div className="mx-auto max-w-3xl py-16 text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2e5] text-[#3568e8]"><Sparkles size={30}/></div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#82927f]">Automatic business intelligence</p><h1 className="mt-3 text-4xl font-bold tracking-tight">Every column has a story.</h1><p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#78847b]">Upload a workbook. We inspect its fields and generate the most useful performance views, comparisons, rankings and filters your data supports.</p><button onClick={()=>input.current?.click()} className="mt-7 rounded-xl bg-[#3568e8] px-6 py-3 text-sm font-semibold text-white">Choose Excel or CSV</button><p className="mt-4 text-xs text-[#9aa49b]">Local processing · No paid APIs · 300 MB target</p></div>:<><div className="mb-6 flex flex-wrap items-end justify-between gap-4 dashboard-report-heading"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#7f927c]"><CheckCircle2 size={13}/> Workbook intelligence report</div><h1 className="text-3xl font-bold tracking-tight">{fileName.replace(/\.[^.]+$/,"")}</h1><p className="mt-2 text-sm text-[#879289]">{fmt(filtered.length)} of {fmt(rows.length)} records · {columns.length} fields · {numericCols.length} numeric measures · {categorical.length} dimensions</p></div><div className="flex flex-wrap gap-2"><button onClick={exportXlsx} className="rounded-xl border border-[#dfe6df] bg-white px-3 py-2.5 text-xs font-semibold"><ArrowDownToLine className="mr-1 inline" size={14}/> Excel data</button><button onClick={exportDashboard} className="rounded-xl bg-[#3568e8] px-3 py-2.5 text-xs font-semibold text-white"><ArrowDownToLine className="mr-1 inline" size={14}/> Download dashboard</button><button onClick={()=>input.current?.click()} className="rounded-xl border border-[#dfe6df] bg-white px-3 py-2.5 text-xs font-semibold">Add another file</button></div></div>
+const tooltipStyle = { border: "1px solid #dfe7ed", borderRadius: 10, boxShadow: "0 10px 30px #10263e18", fontSize: 12, background: "#fff" };
+const tickStyle = { fontSize: 10, fill: "#738395" };
 
+function exportCSV(fileName: string, columns: string[], rows: Row[]) {
+  const quote = (value: unknown) => '"' + clean(value).replace(/"/g, '""') + '"';
+  const csv = [columns, ...rows.map(row => columns.map(column => clean(row[column])))].map(line => line.map(quote).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = (fileName.replace(/\.[^.]+$/, "") || "dashboard-data") + ".csv";
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 
- <section className="mb-5 dashboard-control-wrap"><div className="dashboard-control-bar"><div className="flex min-w-0 items-center gap-3"><span className="dashboard-control-icon"><SlidersHorizontal size={16}/></span><div className="min-w-0"><b>Explore this report</b><span>{Object.values(filters).filter(Boolean).length ? Object.values(filters).filter(Boolean).length+" filters active" : "Choose a metric, compare a field or refine the data"}</span></div></div><div className="flex flex-wrap items-center gap-2"><label className="dashboard-inline-field"><span>Metric</span><select value={measure||""} onChange={e=>setSelectedMeasure(e.target.value)}>{numericCols.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label className="dashboard-inline-field"><span>Group</span><select value={categoryCol||""} onChange={e=>setSelectedDimension(e.target.value)}>{dimensionCols.map(c=><option key={c} value={c}>{c}</option>)}</select></label><button className="dashboard-refine-button" onClick={()=>setShowControls(v=>!v)}>{showControls?"Hide filters":"Filters"} <span>{filtersAvailable.length}</span></button><button className="dashboard-reset-button" onClick={()=>{setFilters({});setSearch("");setPage(0);setSelectedMeasure("");setSelectedDimension("")}}>Reset</button></div></div>{showControls&&<div className="dashboard-filter-drawer"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{filtersAvailable.map(c=><label key={c} className="min-w-0"><span className="mb-1 block truncate text-[10px] font-bold uppercase tracking-wider">{c}</span><select value={filters[c]||""} onChange={e=>setFilter(c,e.target.value)} className="w-full"><option value="">All {c}</option>{[...new Set(rows.map(r=>clean(r[c])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(v=><option key={v} value={v}>{v}</option>)}</select></label>)}</div><label className="dashboard-search"><Search size={15}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} placeholder="Search across every field…"/></label></div>}</section>
+function exportDashboard(fileName: string, columns: string[], rows: Row[], metric: string, dimension: string, dateColumn: string) {
+  const payload = JSON.stringify({ fileName, columns, rows, metric, dimension, dateColumn }).replace(/</g, "\\u003c");
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interactive dashboard</title><style>' +
+    '*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#172b43;font:14px Arial,sans-serif;font-variant-numeric:tabular-nums}header{background:#10263e;color:#fff;padding:24px max(3%,calc((100% - 1240px)/2))}header small{color:#b8cad9;text-transform:uppercase;letter-spacing:.13em;font-size:10px}h1{margin:7px 0;font-size:27px}main{max-width:1240px;width:94%;margin:24px auto 50px}.filters,.card{background:#fff;border:1px solid #e0e7ee;border-radius:14px;padding:17px;margin-bottom:15px;box-shadow:0 4px 16px #10263e09}.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.filters label{display:grid;gap:6px;color:#6c7d8f;font-size:10px;text-transform:uppercase;font-weight:bold}.filters input,.filters select{height:36px;min-width:190px;border:1px solid #dce4eb;border-radius:8px;padding:0 10px;color:#172b43;background:white}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}.kpi{background:white;border:1px solid #e0e7ee;border-radius:13px;padding:17px;min-width:0}.kpi:first-child{background:#0c5960;color:white}.kpi small{display:block;color:#718194;font-size:11px}.kpi:first-child small{color:#c6e8e5}.kpi b{display:block;font-size:25px;margin-top:12px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:15px}.card h2{margin:0 0 5px;font-size:16px}.muted{color:#728296;font-size:11px;margin:0 0 13px}.chart{width:100%;height:300px}.chart svg{width:100%;height:100%}table{width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #edf1f5}th{background:#f5f8fb;color:#64778a;font-size:9px;text-transform:uppercase}tbody tr:nth-child(even){background:#fafcfd}.table-wrap{overflow:auto}.empty{padding:35px;text-align:center;color:#718194}@media(max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}@media(max-width:520px){.kpis{grid-template-columns:1fr 1fr}.kpi b{font-size:20px}}' +
+    '</style></head><body><header><small>Workbook dashboard · interactive report</small><h1 id="title"></h1><div id="subtitle" style="color:#c8d7e4;font-size:12px"></div></header><main><div class="filters"><label>Search records<input id="search" type="search" placeholder="Search all columns"></label><label id="groupFilterLabel">Filter group<select id="groupFilter"><option value="">All</option></select></label><label id="dateFilterLabel">Filter period<select id="dateFilter"><option value="">All</option></select></label></div><div class="kpis"><div class="kpi"><small>Records</small><b id="records">0</b></div><div class="kpi"><small id="totalLabel">Total</small><b id="total">—</b></div><div class="kpi"><small id="averageLabel">Average</small><b id="average">—</b></div><div class="kpi"><small id="groupsLabel">Groups</small><b id="groups">—</b></div></div><div class="grid"><section class="card"><h2 id="chartTitle">Performance trend</h2><p class="muted" id="chartNote">Based on the selected measure</p><div class="chart" id="chart"></div></section><section class="card"><h2>Breakdown</h2><p class="muted" id="breakdownNote">Share by category</p><div id="breakdown"></div></section></div><section class="card"><h2>Data detail</h2><p class="muted" id="rowCount"></p><div class="table-wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div></section></main><script>const D=' + payload + ';const $=id=>document.getElementById(id);const clean=v=>v===null||v===undefined?"":String(v).trim();const num=v=>{if(typeof v==="number"&&Number.isFinite(v))return v;if(typeof v!=="string")return null;let s=v.trim().replace(/[,$£€¥₹%\\s]/g,"");if(!/^-?\\d+(\\.\\d+)?$/.test(s))return null;return Number(s)};const fmt=n=>Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1});const esc=s=>clean(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",\'"\':"&quot;"}[c]));const months=v=>{const m=String(v).match(/^(\\d{4})-(\\d{2})/);return m?new Date(Number(m[1]),Number(m[2])-1,1).toLocaleDateString("en",{month:"short",year:"2-digit"}):String(v)};const unique=(a)=>Array.from(new Set(a.filter(Boolean)));const group=D.dimension,date=D.dateColumn,metric=D.metric;const filterGroup=$("groupFilter"),filterDate=$("dateFilter");function fill(select,values){unique(values).sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;select.appendChild(o)})}if(group){fill(filterGroup,D.rows.map(r=>clean(r[group])))}else{$("groupFilterLabel").style.display="none"}if(date){fill(filterDate,D.rows.map(r=>{const v=clean(r[date]);return v.length>=7?v.slice(0,7):v}))}else{$("dateFilterLabel").style.display="none"}$("title").textContent=D.fileName||"Workbook dashboard";$("subtitle").textContent=D.rows.length.toLocaleString()+" records · "+D.columns.length+" fields";function render(){const q=$("search").value.toLowerCase(),g=filterGroup.value,t=filterDate.value;const rows=D.rows.filter(r=>(!g||clean(r[group])===g)&&(!t||clean(r[date]).slice(0,7)===t)&&(!q||D.columns.some(c=>clean(r[c]).toLowerCase().includes(q))));const vals=metric?rows.map(r=>num(r[metric])).filter(v=>v!==null):[];const total=vals.reduce((a,b)=>a+b,0);$("records").textContent=fmt(rows.length);$("totalLabel").textContent=metric?"Total · "+metric:"Numeric fields";$("total").textContent=metric?fmt(total):"—";$("averageLabel").textContent=metric?"Average · "+metric:"Fields";$("average").textContent=metric?fmt(total/Math.max(1,vals.length)):"—";$("groupsLabel").textContent=group?"Distinct · "+group:"Distinct dates";$("groups").textContent=group?fmt(unique(rows.map(r=>clean(r[group]))).length):date?fmt(unique(rows.map(r=>clean(r[date]).slice(0,7))).length):"—";const key=date||group,map=new Map();if(key)rows.forEach(r=>{const k=clean(r[key])||"Blank",v=metric?num(r[metric]):1,x=map.get(k)||{label:k,value:0};x.value+=v===null?0:v;map.set(k,x)});const data=Array.from(map.values()).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true})).slice(-18);$("chartTitle").textContent=date?"Trend by "+date:group?"Comparison by "+group:"Workbook records";$("chartNote").textContent=metric?"Measure: "+metric:"Record count";if(data.length){const max=Math.max(1,...data.map(x=>x.value)),W=700,H=270,L=48,B=35,T=12,R=10,ph=H-B-T,pw=W-L-R,step=pw/data.length,bw=Math.min(34,step*.58);let svg=\'<svg viewBox="0 0 \'+W+\' \'+H+\'" role="img" aria-label="Dashboard chart"><line x1="\'+L+\'" y1="\'+(T+ph)+\'" x2="\'+(W-R)+\'" y2="\'+(T+ph)+\'" stroke="#dfe7ee"/>\';data.forEach((d,i)=>{const h=d.value/max*(ph-15),x=L+i*step+(step-bw)/2,y=T+ph-h;svg+=\'<rect x="\'+x+\'" y="\'+y+\'" width="\'+bw+\'" height="\'+Math.max(1,h)+\'" rx="4" fill="#0b8f83"><title>\'+esc(d.label)+": "+fmt(d.value)+\'</title></rect><text x="\'+(x+bw/2)+\'" y="\'+(H-9)+\'" text-anchor="middle" font-size="10" fill="#738395">\'+esc(date?months(d.label):d.label.slice(0,12))+\'</text>\'});svg+="</svg>";$("chart").innerHTML=svg}else{$("chart").innerHTML=\'<div class="empty">No date or category field is available for a chart.</div>\'}const dist=new Map();if(group)rows.forEach(r=>{const k=clean(r[group])||"Blank";dist.set(k,(dist.get(k)||0)+1)});const top=Array.from(dist.entries()).sort((a,b)=>b[1]-a[1]).slice(0,8);$("breakdownNote").textContent=group?"Record count by "+group:"No category field detected";$("breakdown").innerHTML=top.length?top.map((x,i)=>\'<div style="margin:13px 0"><div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px"><span>\'+esc(x[0])+\'</span><b>\'+fmt(x[1])+\'</b></div><div style="height:7px;background:#edf2f5;border-radius:8px;overflow:hidden"><div style="height:7px;width:\'+(x[1]/Math.max(1,top[0][1])*100)+\'%;background:\'+["#0b8f83","#4c78a8","#e39a50","#7c8fbd","#80a99d"][i%5]+\'"></div></div></div>\').join(""):\'<div class="empty">No category breakdown available.</div>\';$("rowCount").textContent="Showing "+Math.min(150,rows.length)+" of "+rows.length+" matching records";$("thead").innerHTML="<tr>"+D.columns.slice(0,14).map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr>";$("tbody").innerHTML=rows.slice(0,150).map(r=>"<tr>"+D.columns.slice(0,14).map(c=>"<td>"+esc(r[c])+"</td>").join("")+"</tr>").join("")}["input","change"].forEach(evt=>{["search","groupFilter","dateFilter"].forEach(id=>$(id).addEventListener(evt,render))});render();</script></body></html>';
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = (fileName.replace(/\.[^.]+$/, "") || "workbook") + "-dashboard.html";
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1200);
+}
 
- <section className="mb-7 space-y-5">
-  <div className="mb-2"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0ca995]">Field performance</p><h2 className="mt-1 text-2xl font-bold tracking-tight text-[#152c46]">Operational performance report</h2><p className="mt-1 text-xs text-[#62758a]">A structured report generated from the fields available in this workbook.</p></div>
-  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-   <Metric label={completedCol||"Completed calls"} value={completedCol?fmt(callTotal):"Not available"} note={completedCol?"Total completed in selected data":"No completed-call measure detected"} icon={<CheckCircle2 size={17}/>} />
-   <Metric label="Call attainment" value={plannedCol&&completedCol?fmt(attainment)+"%":"Not available"} note={plannedCol&&completedCol?fmt(callTotal)+" completed of "+fmt(plannedTotal)+" planned":"Requires planned and completed measures"} icon={<Activity size={17}/>} />
-   <Metric label="Critical contact points" value={criticalCol||cpCol?fmt(criticalRows.length):"Not available"} note={criticalCol||cpCol?"Rows identified as critical":"No critical/contact-point field detected"} icon={<Users size={17}/>} />
-   <Metric label={qualityCol||"Contact-point quality"} value={qualityCol?fmt(contactQuality):"Not available"} note={qualityCol?"Average of numeric quality values":"No numeric quality field detected"} icon={<CheckCircle2 size={17}/>} />
-  </div>
-  <div className="grid gap-4 xl:grid-cols-[1.55fr_1fr]">
-   <Panel title="Call volume" subtitle={plannedCol&&completedCol?"Planned vs completed calls by month":"Monthly record volume · planned/completed fields not both detected"}>
-    {monthlyScorecard.length>0&&plannedCol&&completedCol?<ResponsiveContainer width="100%" height={245}><BarChart data={monthlyScorecard} margin={{top:14,right:8,left:0,bottom:4}} barGap={4}><CartesianGrid stroke={gridStroke} vertical={false}/><XAxis dataKey="month" tick={axisTick} axisLine={false} tickLine={false}/><YAxis tick={axisTick} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltipStyle}/><Bar dataKey="planned" name="Planned" fill="#afc6ec" radius={[4,4,0,0]} barSize={19}/><Bar dataKey="completed" name="Completed" fill="#0ca995" radius={[4,4,0,0]} barSize={19}/></BarChart></ResponsiveContainer>:dateTrend.length>0?<ResponsiveContainer width="100%" height={245}><BarChart data={dateTrend} margin={{top:12,right:8,left:0,bottom:4}}><CartesianGrid stroke={gridStroke} vertical={false}/><XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false}/><YAxis tick={axisTick} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltipStyle}/><Bar dataKey="records" name="Records" fill="#0ca995" radius={[4,4,0,0]} barSize={22}/></BarChart></ResponsiveContainer>:<p className="py-10 text-xs text-[#62758a]">A usable date field was not detected.</p>}
-   </Panel>
-   <Panel title="Call mix" subtitle={categoryCol?"Distribution by "+categoryCol:"Record composition"}>
-    {distribution.length>0?<div className="grid items-center gap-1 sm:grid-cols-[1fr_1fr]"><ResponsiveContainer width="100%" height={210}><PieChart><Pie data={distribution} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} paddingAngle={2} stroke="none">{distribution.map((x,i)=><Cell key={x.name} fill={["#0ca995","#e79945","#afc6ec","#527fd7","#8aa6b8"][i%5]}/>)}</Pie><Tooltip contentStyle={tooltipStyle}/></PieChart></ResponsiveContainer><div className="space-y-2">{distribution.slice(0,6).map((x,i)=><div key={x.name} className="flex items-center justify-between gap-2 text-[11px]"><span className="flex min-w-0 items-center gap-2"><i className="h-2 w-2 rounded-full" style={{background:["#0ca995","#e79945","#afc6ec","#527fd7","#8aa6b8"][i%5]}}/>{x.name}</span><b>{fmt(x.value)}</b></div>)}</div></div>:<p className="py-10 text-xs text-[#62758a]">No suitable category field detected.</p>}
-   </Panel>
-  </div>
-  <div className="grid gap-4 xl:grid-cols-2">
-   <Panel title="Call attainment & plan fulfilment" subtitle="Monthly completed calls compared with planned calls">
-    {monthlyScorecard.length>0&&plannedCol&&completedCol?<ResponsiveContainer width="100%" height={235}><ComposedChart data={monthlyScorecard} margin={{top:16,right:12,left:0,bottom:4}}><CartesianGrid stroke={gridStroke} vertical={false}/><XAxis dataKey="month" tick={axisTick} axisLine={false} tickLine={false}/><YAxis yAxisId="left" tick={axisTick} axisLine={false} tickLine={false}/><YAxis yAxisId="right" orientation="right" tickFormatter={v=>fmt(v)+"%"} tick={axisTick} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltipStyle}/><Line yAxisId="left" type="monotone" dataKey="planned" name="Planned" stroke="#afc6ec" strokeWidth={2} dot={{r:3}}/><Line yAxisId="left" type="monotone" dataKey="completed" name="Completed" stroke="#0ca995" strokeWidth={2.5} dot={{r:3}}/><Line yAxisId="right" type="monotone" dataKey="attainment" name="Attainment %" stroke="#e79945" strokeWidth={2} dot={{r:3}}/></ComposedChart></ResponsiveContainer>:<p className="py-10 text-xs text-[#62758a]">This chart requires a date, planned and completed fields.</p>}
-   </Panel>
-   <Panel title="Contact-point quality" subtitle={qualityCol?"Quality values from "+qualityCol:"Quality indicators detected from available fields"}>
-    {qualityCol?<div className="space-y-4 pt-2"><div className="text-3xl font-bold text-[#152c46]">{fmt(contactQuality)}</div><div className="h-3 overflow-hidden rounded-full bg-[#edf1f5]"><div className="h-full rounded-full bg-[#0ca995]" style={{width:Math.min(100,Math.max(0,contactQuality))+"%"}}/></div><p className="text-xs text-[#62758a]">Average numeric value across records with a quality score.</p></div>:<p className="py-10 text-xs text-[#62758a]">No quality score field was identified. The generator will not invent a quality percentage.</p>}
-   {lastContactCounts.length>0&&<div className="mt-3 border-t border-[#edf1f5] pt-3"><p className="mb-2 text-[11px] font-semibold text-[#152c46]">Last contact point</p>{lastContactCounts.slice(0,5).map(x=><div key={x.name} className="flex justify-between border-b border-[#f0f3f6] py-2 text-[11px]"><span>{x.name}</span><b>{fmt(x.value)}</b></div>)}</div>}
-   </Panel>
-  </div>
-  <Panel title="Monthly scorecard" subtitle="Month-by-month planned, completed, attainment and critical contact-point counts">
-   {monthlyScorecard.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead><tr><th>Month</th><th className="text-right">Records</th><th className="text-right">Planned</th><th className="text-right">Completed</th><th className="text-right">Attainment</th><th className="text-right">Critical CP</th></tr></thead><tbody>{monthlyScorecard.map(x=><tr key={x.month}><td className="font-semibold">{x.month}</td><td className="text-right">{fmt(x.records)}</td><td className="text-right">{plannedCol?fmt(x.planned):"—"}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td><td className="text-right">{criticalCol?fmt(x.critical):"—"}</td></tr>)}</tbody></table></div>:<p className="py-8 text-xs text-[#62758a]">A date/month field was not detected, so a monthly scorecard cannot be calculated.</p>}
-  </Panel>
-  <div className="mb-1"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0ca995]">Team performance</p><h2 className="mt-1 text-xl font-bold text-[#152c46]">All teams, ranked by completed calls</h2></div>
-  {teamScorecard.length>0?<><div className="grid gap-3 sm:grid-cols-3">{teamScorecard.slice(0,3).map((x,i)=><div key={x.team} className="panel p-4"><div className="text-[10px] uppercase tracking-wider text-[#62758a]">{i===0?"Leading team":i===1?"Second place":"Third place"}</div><div className="mt-2 truncate text-lg font-bold text-[#152c46]">{x.team}</div><div className="mt-1 text-sm text-[#0ca995]">{completedCol?fmt(x.completed):fmt(x.records)} {completedCol?"completed":"records"}</div></div>)}</div><Panel title="Team league table" subtitle="Select a team to filter the full report"><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead><tr><th>Rank</th><th>Team</th><th className="text-right">Records</th><th className="text-right">Planned</th><th className="text-right">Completed</th><th className="text-right">Attainment</th><th className="text-right">Critical CP</th></tr></thead><tbody>{teamScorecard.map((x,i)=><tr key={x.team} onClick={()=>{if(teamCol)setFilter(teamCol,x.team)}} className="cursor-pointer"><td>{i+1}</td><td className="font-semibold">{x.team}</td><td className="text-right">{fmt(x.records)}</td><td className="text-right">{plannedCol?fmt(x.planned):"—"}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td><td className="text-right">{criticalCol?fmt(x.critical):"—"}</td></tr>)}</tbody></table></div></Panel></>:<Panel title="Team league table" subtitle="Team-level comparison"><p className="py-6 text-xs text-[#62758a]">No team/group column was detected in this workbook.</p></Panel>}
-  <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
-   <Panel title="Zone performance" subtitle={zoneCol?"Comparison by "+zoneCol:"Zone comparison"}>
-    {zoneScorecard.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[480px] text-left text-xs"><thead><tr><th>Zone</th><th className="text-right">Records</th><th className="text-right">Planned</th><th className="text-right">Completed</th><th className="text-right">Attainment</th></tr></thead><tbody>{zoneScorecard.map(x=><tr key={x.zone} onClick={()=>setFilter(zoneCol,x.zone)} className="cursor-pointer"><td className="font-semibold">{x.zone}</td><td className="text-right">{fmt(x.records)}</td><td className="text-right">{plannedCol?fmt(x.planned):"—"}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td></tr>)}</tbody></table></div>:<p className="py-7 text-xs text-[#62758a]">No zone/region field was detected.</p>}
-   </Panel>
-   <Panel title="Record consistency" subtitle={qualityCol?"Distribution of "+qualityCol:"Data-quality checks"}>
-    {qualityCol?<div className="space-y-3">{lastContactCounts.slice(0,6).map(x=><div key={x.name}><div className="mb-1 flex justify-between text-[11px]"><span>{x.name}</span><b>{fmt(x.value)}</b></div><div className="h-2 rounded-full bg-[#edf1f5]"><div className="h-2 rounded-full bg-[#e79945]" style={{width:(x.value/Math.max(1,...lastContactCounts.map(y=>y.value))*100)+"%"}}/></div></div>)}</div>:<p className="py-7 text-xs text-[#62758a]">No explicit record-quality field was found. Completeness checks can be added when source columns are mapped.</p>}
-   </Panel>
-  </div>
-  <div className="mb-1"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0ca995]">Critical contact points</p><h2 className="mt-1 text-xl font-bold text-[#152c46]">Where attention is concentrated</h2></div>
-  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Critical CP records" value={criticalCol||cpCol?fmt(criticalRows.length):"Not available"} note="Rows classified as critical from source fields" icon={<Activity size={17}/>} /><Metric label="On-location CP" value={locationCol?fmt(locationMix.filter(x=>/on location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked on-location":"Location field not detected"} icon={<CheckCircle2 size={17}/>} /><Metric label="Off-location CP" value={locationCol?fmt(locationMix.filter(x=>/off location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked off-location":"Location field not detected"} icon={<Users size={17}/>} /><Metric label="Critical share" value={criticalCol||cpCol?fmt(criticalRows.length/Math.max(1,filtered.length)*100)+"%":"Not available"} note="Share of filtered records identified as critical" icon={<BarChart3 size={17}/>} /></div>
-  <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-   <Panel title="Critical CP by day" subtitle="Stacked daily count by on-location and off-location">
-    {dailyCritical.length>0?<ResponsiveContainer width="100%" height={245}><BarChart data={dailyCritical} margin={{top:12,right:8,left:0,bottom:4}}><CartesianGrid stroke={gridStroke} vertical={false}/><XAxis dataKey="day" tick={{...axisTick,fontSize:9}} axisLine={false} tickLine={false} minTickGap={16}/><YAxis tick={axisTick} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltipStyle}/><Bar dataKey="on" name="On Location" stackId="cp" fill="#0ca995"/><Bar dataKey="off" name="Off Location" stackId="cp" fill="#e79945" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer>:<p className="py-8 text-xs text-[#62758a]">Critical records and a date field are required for this chart.</p>}
-   </Panel>
-   <Panel title="Location status" subtitle="Critical contact-point distribution">
-    {locationMix.length>0?<div className="grid items-center sm:grid-cols-[1fr_1fr]"><ResponsiveContainer width="100%" height={210}><PieChart><Pie data={locationMix} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} stroke="none">{locationMix.map((x,i)=><Cell key={x.name} fill={i===0?"#0ca995":"#e79945"}/>)}</Pie><Tooltip contentStyle={tooltipStyle}/></PieChart></ResponsiveContainer><div className="space-y-3">{locationMix.map(x=><div key={x.name} className="text-xs"><div className="flex justify-between gap-2"><span>{x.name}</span><b>{fmt(x.value)}</b></div></div>)}</div></div>:<p className="py-8 text-xs text-[#62758a]">No on/off-location field was detected.</p>}
-   </Panel>
-  </div>
-  <Panel title="Critical CP by team" subtitle={teamCol?"Critical records grouped by "+teamCol:"Team critical-point comparison"}>
-   {teamScorecard.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead><tr><th>Team</th><th className="text-right">Critical CP</th><th className="text-right">Completed calls</th><th className="text-right">Attainment</th></tr></thead><tbody>{teamScorecard.map(x=><tr key={x.team}><td>{x.team}</td><td className="text-right">{fmt(x.critical)}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">Team data is not available.</p>}
-  </Panel>
-  <Panel title="Last contact point records" subtitle={cpCol?"Source records grouped by "+cpCol:"Individual contact-point records"}>
-   {criticalRows.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-xs"><thead><tr><th>Date</th><th>Employee</th><th>Team</th><th>Zone</th><th>Contact point</th><th>Location</th></tr></thead><tbody>{criticalRows.slice(0,100).map((r,i)=><tr key={i}><td>{dateCol?clean(r[dateCol]):"—"}</td><td>{employeeCol?clean(r[employeeCol]):"—"}</td><td>{teamCol?clean(r[teamCol]):"—"}</td><td>{zoneCol?clean(r[zoneCol]):"—"}</td><td>{cpCol?clean(r[cpCol]):"—"}</td><td>{locationCol?clean(r[locationCol]):"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">No rows were classified as critical using the available fields. Map a critical-point field if its meaning is not clear from its column name.</p>}
-  </Panel>
- </section>
+export default function Dashboard() {
+  const input = useRef<HTMLInputElement>(null);
+  const [sheets, setSheets] = useState<SheetData[]>([]);
+  const [activeSheetName, setActiveSheetName] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [measureChoice, setMeasureChoice] = useState("");
+  const [dimensionChoice, setDimensionChoice] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
+  const [periodFilter, setPeriodFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [pendingMerge, setPendingMerge] = useState<{ name: string; rows: Row[]; columns: string[] } | null>(null);
 
- <Panel title="Full data explorer" subtitle="All columns, searchable and paginated. Select a team, month, region or category above to cross-filter the dashboard." action={<span className="text-[10px] text-[#89958b]">Page {page+1} of {Math.max(1,Math.ceil(filtered.length/25))}</span>}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[#879289]">Showing {fmt(Math.min(25,Math.max(0,filtered.length-page*25)))} of {fmt(filtered.length)} records</span><button onClick={()=>setShowAllFields(v=>!v)} className="text-xs font-semibold text-[#3568e8]">{showAllFields?"Show fewer columns":"Show all columns"}</button></div><div className="overflow-auto"><table className="w-full min-w-[750px] text-left text-xs"><thead className="bg-[#f8faf7] text-[10px] uppercase tracking-wider text-[#8b968d]"><tr>{(showAllFields?columns:columns.slice(0,8)).map(c=><th key={c} className="whitespace-nowrap px-3 py-3">{c}</th>)}</tr></thead><tbody>{table.map((r,i)=><tr key={page*25+i} className="border-t border-[#f0f2ef] hover:bg-[#fbfcfa]">{(showAllFields?columns:columns.slice(0,8)).map(c=><td key={c} className="max-w-[230px] truncate px-3 py-3 text-[#59665d]">{clean(r[c])||"—"}</td>)}</tr>)}</tbody></table></div><div className="mt-4 flex justify-end gap-2"><button disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Previous</button><button disabled={(page+1)*25>=filtered.length} onClick={()=>setPage(p=>p+1)} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button></div></Panel>
- <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-[#89958b]"><span>Detected dimensions: {categorical.join(" · ")||"None"}</span><span>·</span><span>Detected measures: {numericCols.join(" · ")||"None"}</span></div></>}
- {busy&&<div className="fixed inset-x-5 bottom-5 z-50 mx-auto max-w-lg rounded-xl border bg-white p-4 shadow-xl"><div className="mb-2 flex justify-between text-xs font-semibold"><span>Analysing workbook locally…</span><span>{progress}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#edf1ec]"><div className="h-full bg-[#13a8b8]" style={{width:progress+"%"}}/></div></div>}
- {message&&<div className="mt-4 flex items-center justify-between rounded-xl border border-[#dce8d5] bg-[#f0f6eb] px-4 py-3 text-xs text-[#42613d]"><span>{message}</span><button onClick={()=>setMessage("")}><X size={14}/></button></div>}</div></main>
- );
+  const activeSheet = sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
+  const rows = activeSheet?.rows || [];
+  const columns = activeSheet?.columns || [];
+
+  function parseWorkbook(file: File): Promise<ParsedWorkbook> {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(new URL("../workers/workbook.worker.ts", import.meta.url));
+      worker.onmessage = (event: MessageEvent) => {
+        if (event.data.type === "progress") { setProgress(event.data.value); return; }
+        worker.terminate();
+        if (event.data.type === "error") reject(new Error(event.data.message));
+        else resolve({ sheets: event.data.sheets as SheetData[] });
+      };
+      worker.onerror = () => { worker.terminate(); reject(new Error("Workbook parsing stopped. Try a smaller file or close other browser tabs.")); };
+      file.arrayBuffer().then(buffer => worker.postMessage({ buffer }, [buffer])).catch(error => { worker.terminate(); reject(error); });
+    });
+  }
+
+  async function upload(file?: File) {
+    if (!file) return;
+    const allowed = /\.(xlsx|xls|xlsm|xlsb|csv|ods)$/i.test(file.name);
+    if (!allowed) { setMessage("Please choose an Excel, CSV or OpenDocument spreadsheet file."); return; }
+    if (file.size > 300 * 1024 * 1024) { setMessage("This file is larger than the 300 MB local-processing limit."); return; }
+    setBusy(true); setProgress(0); setMessage("");
+    try {
+      const workbook = await parseWorkbook(file);
+      if (!workbook.sheets.length) throw new Error("No usable worksheets were found.");
+      const best = workbook.sheets[0];
+      if (rows.length) {
+        setPendingMerge({ name: best.name, rows: best.rows, columns: best.columns });
+        setMessage("Choose whether to append this sheet to the current data or replace the dashboard.");
+        setPendingFileName(file.name);
+        setPendingSheets(workbook.sheets);
+      } else {
+        setSheets(workbook.sheets);
+        setActiveSheetName(best.name);
+        setFileName(file.name);
+        setSearch(""); setMeasureChoice(""); setDimensionChoice(""); setGroupFilter(""); setPeriodFilter(""); setPage(0);
+        setMessage("Dashboard generated from " + best.rows.length.toLocaleString() + " records across " + workbook.sheets.length + " usable worksheet(s).");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not analyse this spreadsheet.");
+    } finally {
+      setBusy(false); setProgress(0);
+      if (input.current) input.current.value = "";
+    }
+  }
+
+  const [pendingFileName, setPendingFileName] = useState("");
+  const [pendingSheets, setPendingSheets] = useState<SheetData[]>([]);
+
+  function replaceWithPending() {
+    if (!pendingSheets.length) return;
+    setSheets(pendingSheets);
+    setActiveSheetName(pendingSheets[0].name);
+    setFileName(pendingFileName);
+    setPendingMerge(null); setPendingSheets([]); setPendingFileName("");
+    setSearch(""); setMeasureChoice(""); setDimensionChoice(""); setGroupFilter(""); setPeriodFilter(""); setPage(0);
+    setMessage("Dashboard replaced with " + pendingSheets[0].rows.length.toLocaleString() + " records.");
+  }
+
+  function appendPending() {
+    if (!pendingMerge || !activeSheet) return;
+    const oldByName = new Map(columns.map(column => [normalise(column), column]));
+    const mapping: Record<string, string> = {};
+    const additions: string[] = [];
+    pendingMerge.columns.forEach(column => {
+      const existing = oldByName.get(normalise(column));
+      mapping[column] = existing || column;
+      if (!existing) additions.push(column);
+    });
+    const mergedColumns = [...columns, ...additions];
+    const signature = (row: Row) => mergedColumns.map(column => clean(row[column]).toLowerCase()).join("|#|");
+    const seen = new Set(rows.map(signature));
+    const newRows: Row[] = [];
+    let duplicates = 0;
+    pendingMerge.rows.forEach(source => {
+      const candidate: Row = {};
+      pendingMerge.columns.forEach(column => { candidate[mapping[column]] = source[column] ?? null; });
+      const key = signature(candidate);
+      if (seen.has(key)) duplicates++;
+      else { seen.add(key); newRows.push(candidate); }
+    });
+    const combined = { name: activeSheet.name + " + " + pendingFileName, columns: mergedColumns, rows: [...rows, ...newRows] };
+    setSheets(current => [...current.filter(sheet => sheet.name !== activeSheet.name), combined]);
+    setActiveSheetName(combined.name);
+    setFileName(fileName + " + " + pendingFileName);
+    setPendingMerge(null); setPendingSheets([]); setPendingFileName("");
+    setSearch(""); setGroupFilter(""); setPeriodFilter(""); setPage(0);
+    setMessage("Added " + newRows.length.toLocaleString() + " rows. Skipped " + duplicates.toLocaleString() + " exact duplicate rows.");
+  }
+
+  const numericStats = useMemo(() => columns.map(column => {
+    const values = rows.map(row => numeric(row[column])).filter((value): value is number => value !== null);
+    const unique = new Set(values).size;
+    const ratio = values.length / Math.max(1, rows.filter(row => clean(row[column])).length);
+    const suspicious = /(phone|mobile|postal|zip|account id|invoice id|record id|employee id|customer id|(^| )id$|code$)/i.test(column);
+    return { column, values, unique, ratio, suspicious };
+  }).filter(item => item.ratio >= 0.65 && item.unique > 1 && !(item.suspicious && item.unique / Math.max(1, item.values.length) > 0.45)), [columns, rows]);
+
+  const numericColumns = numericStats.map(item => item.column);
+  const dateColumn = useMemo(() => {
+    const candidates = columns.map(column => {
+      const count = rows.filter(row => dateKey(row[column])).length;
+      const ratio = count / Math.max(1, rows.length);
+      return { column, count, ratio, named: scoreName(column, ["date", "month", "period", "week", "day"]) };
+    }).filter(item => item.ratio >= 0.55);
+    return candidates.sort((a, b) => (b.named * 2 + b.ratio) - (a.named * 2 + a.ratio))[0]?.column || "";
+  }, [columns, rows]);
+
+  const dimensions = useMemo(() => columns.filter(column => {
+    if (numericColumns.includes(column) || column === dateColumn) return false;
+    const unique = new Set(rows.map(row => clean(row[column])).filter(Boolean)).size;
+    const isTextBlob = rows.some(row => clean(row[column]).length > 180);
+    return unique >= 2 && unique <= Math.max(500, Math.min(2000, rows.length * 0.85)) && !isTextBlob;
+  }).sort((a, b) => {
+    const score = (column: string) => scoreName(column, ["team", "region", "zone", "category", "product", "department", "status", "branch", "employee", "representative", "customer", "type", "channel"]);
+    return score(b) - score(a);
+  }), [columns, numericColumns, dateColumn, rows]);
+
+  const defaultMeasure = useMemo(() => [...numericStats].sort((a, b) => {
+    const preferred = (column: string) => scoreName(column, ["sales", "revenue", "amount", "actual", "completed", "quantity", "units", "volume", "total", "score", "profit", "cost", "value"]);
+    const avoid = (column: string) => scoreName(column, ["target", "planned", "budget", "year", "month", "day", "sequence"]);
+    return (preferred(b.column) * 3 - avoid(b.column)) - (preferred(a.column) * 3 - avoid(a.column));
+  })[0]?.column || "", [numericStats]);
+
+  const measure = numericColumns.includes(measureChoice) ? measureChoice : defaultMeasure;
+  const dimension = dimensions.includes(dimensionChoice) ? dimensionChoice : dimensions[0] || "";
+  const planColumn = numericColumns.find(column => /(planned|plan|target|scheduled|budget)/i.test(column)) || "";
+  const actualColumn = numericColumns.find(column => /(completed|actual|achieved|done|delivered)/i.test(column) && column !== planColumn) || "";
+  const criticalColumn = columns.find(column => /(critical|high risk|priority flag|is critical)/i.test(column)) || "";
+  const criticalRows = criticalColumn ? rows.filter(row => /^(yes|true|1|critical|high|urgent)$/i.test(clean(row[criticalColumn]))) : [];
+
+  const filteredRows = useMemo(() => rows.filter(row => {
+    if (groupFilter && dimension && clean(row[dimension]) !== groupFilter) return false;
+    if (periodFilter && dateColumn && (dateKey(row[dateColumn]).slice(0, 7) !== periodFilter)) return false;
+    if (search && !columns.some(column => clean(row[column]).toLowerCase().includes(search.toLowerCase()))) return false;
+    return true;
+  }), [rows, columns, groupFilter, dimension, periodFilter, dateColumn, search]);
+
+  const measureValues = filteredRows.map(row => numeric(row[measure])).filter((value): value is number => value !== null);
+  const total = measureValues.reduce((sum, value) => sum + value, 0);
+  const average = measureValues.length ? total / measureValues.length : 0;
+  const distinctCount = dimension ? new Set(filteredRows.map(row => clean(row[dimension])).filter(Boolean)).size : 0;
+
+  const trendData = useMemo(() => {
+    if (!dateColumn) return [];
+    const groups = new Map<string, { period: string; value: number; records: number }>();
+    filteredRows.forEach(row => {
+      const date = dateKey(row[dateColumn]);
+      if (!date) return;
+      const period = date.slice(0, 7);
+      const entry = groups.get(period) || { period, value: 0, records: 0 };
+      entry.records++;
+      entry.value += measure ? numeric(row[measure]) || 0 : 1;
+      groups.set(period, entry);
+    });
+    return [...groups.values()].sort((a, b) => a.period.localeCompare(b.period)).slice(-24);
+  }, [filteredRows, dateColumn, measure]);
+
+  const categoryData = useMemo(() => {
+    if (!dimension) return [];
+    const groups = new Map<string, { name: string; value: number; records: number }>();
+    filteredRows.forEach(row => {
+      const name = clean(row[dimension]) || "Blank";
+      const entry = groups.get(name) || { name, value: 0, records: 0 };
+      entry.records++;
+      entry.value += measure ? numeric(row[measure]) || 0 : 1;
+      groups.set(name, entry);
+    });
+    return [...groups.values()].sort((a, b) => b.value - a.value).slice(0, 12);
+  }, [filteredRows, dimension, measure]);
+
+  const distribution = useMemo(() => {
+    if (!dimension) return [];
+    const groups = new Map<string, number>();
+    filteredRows.forEach(row => {
+      const name = clean(row[dimension]) || "Blank";
+      groups.set(name, (groups.get(name) || 0) + 1);
+    });
+    return [...groups.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 7);
+  }, [filteredRows, dimension]);
+
+  const comparisonData = useMemo(() => {
+    if (!dimension || !planColumn || !actualColumn) return [];
+    const groups = new Map<string, { name: string; planned: number; actual: number }>();
+    filteredRows.forEach(row => {
+      const name = clean(row[dimension]) || "Unassigned";
+      const entry = groups.get(name) || { name, planned: 0, actual: 0 };
+      entry.planned += numeric(row[planColumn]) || 0;
+      entry.actual += numeric(row[actualColumn]) || 0;
+      groups.set(name, entry);
+    });
+    return [...groups.values()].sort((a, b) => b.actual - a.actual).slice(0, 12);
+  }, [filteredRows, dimension, planColumn, actualColumn]);
+
+  const scorecard = useMemo(() => {
+    if (!dateColumn || !planColumn || !actualColumn) return [];
+    const groups = new Map<string, { month: string; records: number; planned: number; actual: number; attainment: number }>();
+    filteredRows.forEach(row => {
+      const date = dateKey(row[dateColumn]);
+      if (!date) return;
+      const month = date.slice(0, 7);
+      const entry = groups.get(month) || { month, records: 0, planned: 0, actual: 0, attainment: 0 };
+      entry.records++;
+      entry.planned += numeric(row[planColumn]) || 0;
+      entry.actual += numeric(row[actualColumn]) || 0;
+      groups.set(month, entry);
+    });
+    return [...groups.values()].sort((a, b) => a.month.localeCompare(b.month)).map(item => ({ ...item, attainment: item.planned ? item.actual / item.planned * 100 : 0 }));
+  }, [filteredRows, dateColumn, planColumn, actualColumn]);
+
+  const missingCells = filteredRows.reduce((sum, row) => sum + columns.filter(column => !clean(row[column])).length, 0);
+  const completeness = filteredRows.length && columns.length ? (1 - missingCells / (filteredRows.length * columns.length)) * 100 : 0;
+  const topCategory = categoryData[0];
+
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const visibleRows = filteredRows.slice(page * pageSize, (page + 1) * pageSize);
+  const filterOptions = dimension ? [...new Set(rows.map(row => clean(row[dimension])).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
+  const periodOptions = dateColumn ? [...new Set(rows.map(row => dateKey(row[dateColumn]).slice(0, 7)).filter(Boolean))].sort() : [];
+
+  function clearFilters() {
+    setGroupFilter(""); setPeriodFilter(""); setSearch(""); setPage(0);
+  }
+
+  return (
+    <main className="dashboard-shell">
+      <header className="dashboard-topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            <span className="brand-icon"><BarChart3 size={19} /></span>
+            <div><strong>Workbook Studio</strong><small>Automatic dashboard generator</small></div>
+          </div>
+          <div className="topbar-actions">
+            {rows.length > 0 && <button className="button button-ghost" onClick={() => input.current?.click()}><UploadCloud size={15} /> Upload another file</button>}
+            {rows.length > 0 && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, filteredRows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
+            <input ref={input} type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.ods" className="hidden" onChange={event => upload(event.target.files?.[0])} />
+          </div>
+        </div>
+      </header>
+
+      {!rows.length ? (
+        <section className="upload-home">
+          <div className="upload-copy">
+            <span className="eyebrow"><Sparkles size={13} /> TURN SPREADSHEETS INTO REPORTS</span>
+            <h1>Your data deserves<br /><em>a better view.</em></h1>
+            <p>Upload an Excel or CSV file. Workbook Studio finds the useful numbers, trends and comparisons, then builds a complete dashboard automatically.</p>
+            <button className="button button-primary button-large" onClick={() => input.current?.click()} disabled={busy}><UploadCloud size={18} /> {busy ? "Reading workbook…" : "Upload spreadsheet"}</button>
+            <div className="trust-row"><span><CheckCircle2 size={14} /> Free to use</span><span><CheckCircle2 size={14} /> Runs in your browser</span><span><CheckCircle2 size={14} /> No account required</span></div>
+          </div>
+          <div className="upload-preview">
+            <div className="preview-top"><span className="preview-dot" /><span className="preview-dot" /><span className="preview-dot" /><small>YOUR REPORT PREVIEW</small></div>
+            <div className="preview-kpis"><i /><i /><i /></div>
+            <div className="preview-chart"><div className="preview-bars">{[36,55,43,72,61,88,67,96,76,100,82,91].map((height, index) => <span key={index} style={{ height: height + "%" }} />)}</div><div className="preview-line" /></div>
+            <div className="preview-bottom"><i /><i /><i /><i /></div>
+            <div className="preview-caption">KPIs · Trends · Comparisons · Insights</div>
+          </div>
+          <div className="upload-formats"><FileSpreadsheet size={17} /><span>Excel (.xlsx, .xls, .xlsm)</span><span>CSV</span><span>OpenDocument (.ods)</span><span>Up to 300 MB</span></div>
+        </section>
+      ) : (
+        <div className="dashboard-content">
+          <div className="report-heading">
+            <div><div className="eyebrow">AUTOMATIC WORKBOOK REPORT</div><h1>{fileName.replace(/\.[^.]+$/, "") || "Your dashboard"}</h1><p>{format(rows.length)} records · {columns.length} fields · {activeSheet?.name || "Worksheet"}</p></div>
+            <div className="heading-actions">
+              {sheets.length > 1 && <label className="sheet-select"><Layers3 size={15} /><select value={activeSheet?.name || ""} onChange={event => { setActiveSheetName(event.target.value); setPage(0); clearFilters(); }} aria-label="Select worksheet">{sheets.map(sheet => <option key={sheet.name} value={sheet.name}>{sheet.name} · {format(sheet.rows.length)} rows</option>)}</select><ChevronDown size={13} /></label>}
+              <button className="button button-outline" onClick={() => exportCSV(fileName, columns, filteredRows)}><ArrowDownToLine size={14} /> Export CSV</button>
+            </div>
+          </div>
+
+          <section className="control-panel">
+            <div className="control-title"><div><Filter size={16} /><strong>Explore your data</strong><small>Change the measure, grouping and filters. Every section updates together.</small></div><button className="text-button" onClick={clearFilters}>Reset filters</button></div>
+            <div className="control-grid">
+              <label><span>Measure</span><select value={measure} onChange={event => setMeasureChoice(event.target.value)}><option value="">Record count</option>{numericColumns.map(column => <option key={column} value={column}>{column}</option>)}</select></label>
+              <label><span>Compare by</span><select value={dimension} onChange={event => setDimensionChoice(event.target.value)}><option value="">No grouping</option>{dimensions.map(column => <option key={column} value={column}>{column}</option>)}</select></label>
+              {dimension && <label><span>Filter {dimension}</span><select value={groupFilter} onChange={event => { setGroupFilter(event.target.value); setPage(0); }}><option value="">All values</option>{filterOptions.map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
+              {dateColumn && <label><span>Filter period</span><select value={periodFilter} onChange={event => { setPeriodFilter(event.target.value); setPage(0); }}><option value="">All periods</option>{periodOptions.map(value => <option key={value} value={value}>{shortPeriod(value)}</option>)}</select></label>}
+              <label className="search-control"><span>Search records</span><div><Search size={15} /><input value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="Search any column…" /></div></label>
+            </div>
+          </section>
+
+          <section className="metric-grid">
+            <MetricCard primary label="Records in view" value={format(filteredRows.length)} note={filteredRows.length === rows.length ? "All available records" : "Filtered from " + format(rows.length) + " total"} icon={<Database size={16} />} />
+            <MetricCard label={measure || "Numeric measures"} value={measure ? format(total) : format(columns.length)} note={measure ? "Total across filtered records" : "No numeric measure detected"} icon={<Activity size={16} />} />
+            <MetricCard label={measure ? "Average " + measure : "Data completeness"} value={measure ? format(average) : format(completeness) + "%"} note={measure ? format(measureValues.length) + " numeric records" : format(missingCells) + " blank cells across this selection"} icon={<TrendingUp size={16} />} />
+            <MetricCard label={dimension ? "Distinct " + dimension : "Worksheets"} value={dimension ? format(distinctCount) : format(sheets.length)} note={dimension ? "Unique values in current selection" : "Usable worksheets in this workbook"} icon={<Users size={16} />} />
+          </section>
+
+          <section className="chart-grid">
+            <Panel title={dateColumn ? "Trend over time" : dimension ? "Performance by " + dimension : "Measure distribution"} subtitle={dateColumn ? "Monthly " + (measure || "record") + " trend · " + dateColumn : dimension ? "Top groups ranked by " + (measure || "record count") : "Distribution of the selected numeric measure"}>
+              {trendData.length > 0 ? (
+                <div className="chart-wrap"><ResponsiveContainer width="100%" height={300}><ComposedChart data={trendData} margin={{ top: 14, right: 12, left: 0, bottom: 8 }}><CartesianGrid stroke="#e9eef3" vertical={false} /><XAxis dataKey="period" tickFormatter={shortPeriod} tick={tickStyle} axisLine={false} tickLine={false} minTickGap={18} /><YAxis tick={tickStyle} axisLine={false} tickLine={false} /><Tooltip contentStyle={tooltipStyle} labelFormatter={shortPeriod} formatter={(value: number) => [format(value), measure || "Records"]} /><Bar dataKey="value" name={measure || "Records"} fill="#0b8f83" radius={[5, 5, 0, 0]} maxBarSize={34} /><Line type="monotone" dataKey="value" stroke="#e39a50" strokeWidth={2} dot={{ r: 3, fill: "#e39a50" }} activeDot={{ r: 5 }} /></ComposedChart></ResponsiveContainer></div>
+              ) : categoryData.length > 0 ? (
+                <div className="chart-wrap"><ResponsiveContainer width="100%" height={320}><BarChart data={categoryData} layout="vertical" margin={{ top: 5, right: 24, left: 12, bottom: 5 }}><CartesianGrid stroke="#e9eef3" horizontal={false} /><XAxis type="number" tick={tickStyle} axisLine={false} tickLine={false} /><YAxis type="category" dataKey="name" width={112} tick={tickStyle} axisLine={false} tickLine={false} /><Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [format(value), measure || "Records"]} /><Bar dataKey="value" name={measure || "Records"} fill="#0b8f83" radius={[0, 5, 5, 0]} maxBarSize={22}>{categoryData.map((item, index) => <Cell key={item.name} fill={COLORS[index % COLORS.length]} />)}</Bar></BarChart></ResponsiveContainer></div>
+              ) : <div className="empty-state">There is not enough date or category data to build a chart from this sheet.</div>}
+            </Panel>
+
+            <Panel title="Category breakdown" subtitle={dimension ? "Share of records by " + dimension : "Select a grouping field to see the breakdown"}>
+              {distribution.length > 0 ? (
+                <div className="donut-layout"><div className="donut-chart"><ResponsiveContainer width="100%" height={220}><PieChart><Pie data={distribution} dataKey="value" nameKey="name" innerRadius={61} outerRadius={88} paddingAngle={2} stroke="none">{distribution.map((item, index) => <Cell key={item.name} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip contentStyle={tooltipStyle} formatter={(value: number) => [format(value), "Records"]} /></PieChart></ResponsiveContainer></div><div className="legend-list">{distribution.slice(0, 7).map((item, index) => <div key={item.name}><span><i style={{ background: COLORS[index % COLORS.length] }} />{item.name}</span><b>{format(item.value)}</b></div>)}</div></div>
+              ) : <div className="empty-state">Choose a category field in “Compare by” to generate a distribution.</div>}
+            </Panel>
+          </section>
+
+          {planColumn && actualColumn && (
+            <>
+              <section className="metric-grid metric-grid-compact">
+                <MetricCard label="Planned · " value={format(filteredRows.reduce((sum, row) => sum + (numeric(row[planColumn]) || 0), 0))} note={planColumn} icon={<CalendarDays size={16} />} />
+                <MetricCard label="Completed · " value={format(filteredRows.reduce((sum, row) => sum + (numeric(row[actualColumn]) || 0), 0))} note={actualColumn} icon={<CheckCircle2 size={16} />} />
+                <MetricCard label="Attainment" value={format(filteredRows.reduce((sum, row) => sum + (numeric(row[planColumn]) || 0), 0) ? filteredRows.reduce((sum, row) => sum + (numeric(row[actualColumn]) || 0), 0) / filteredRows.reduce((sum, row) => sum + (numeric(row[planColumn]) || 0), 0) * 100 : 0) + "%"} note="Completed divided by planned" icon={<TrendingUp size={16} />} />
+              </section>
+              <section className="chart-grid">
+                <Panel title="Planned vs completed" subtitle="Side-by-side comparison by " + (dimension || "record set")}>
+                  {comparisonData.length > 0 ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={285}><BarChart data={comparisonData} margin={{ top: 12, right: 10, left: 0, bottom: 4 }}><CartesianGrid stroke="#e9eef3" vertical={false} /><XAxis dataKey="name" tick={tickStyle} axisLine={false} tickLine={false} /><YAxis tick={tickStyle} axisLine={false} tickLine={false} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="planned" name="Planned" fill="#afc6ec" radius={[4, 4, 0, 0]} /><Bar dataKey="actual" name="Completed" fill="#0b8f83" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div> : <div className="empty-state">No grouping field is available for this comparison.</div>}
+                </Panel>
+                <Panel title="Monthly scorecard" subtitle="Planned, completed and attainment by month">
+                  {scorecard.length > 0 ? <div className="table-wrap"><table><thead><tr><th>Month</th><th>Records</th><th>Planned</th><th>Completed</th><th>Attainment</th></tr></thead><tbody>{scorecard.map(item => <tr key={item.month}><td>{shortPeriod(item.month)}</td><td>{format(item.records)}</td><td>{format(item.planned)}</td><td>{format(item.actual)}</td><td><span className={"attainment-pill" + (item.attainment >= 100 ? " good" : "")}>{format(item.attainment)}%</span></td></tr>)}</tbody></table></div> : <div className="empty-state">A usable date field is needed for a monthly scorecard.</div>}
+                </Panel>
+              </section>
+            </>
+          )}
+
+          {criticalColumn && (
+            <Panel title="Critical records" subtitle="Rows explicitly marked critical in " + criticalColumn}>
+              <div className="critical-summary"><strong>{format(criticalRows.length)}</strong><span>critical records in the unfiltered worksheet</span></div>
+              <div className="table-wrap"><table><thead><tr>{columns.slice(0, 8).map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{criticalRows.slice(0, 12).map((row, index) => <tr key={index}>{columns.slice(0, 8).map(column => <td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
+            </Panel>
+          )}
+
+          <Panel title="Data explorer" subtitle="Search, filter and inspect the rows used to generate this report" action={<span className="result-count">{format(filteredRows.length)} records</span>}>
+            <div className="table-wrap"><table><thead><tr>{columns.slice(0, 10).map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{visibleRows.map((row, index) => <tr key={page * pageSize + index}>{columns.slice(0, 10).map(column => <td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
+            <div className="table-footer"><span>Page {page + 1} of {pageCount} · {format(filteredRows.length)} matching records</span><div><button className="button button-outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>Previous</button><button className="button button-outline" disabled={page + 1 >= pageCount} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))}>Next</button></div></div>
+          </Panel>
+          <div className="footer-note"><span>Detected measures: {numericColumns.join(" · ") || "None"}</span><span>Detected dimensions: {dimensions.join(" · ") || "None"}</span><span>Completeness: {format(completeness)}%</span></div>
+        </div>
+      )}
+
+      {pendingMerge && (
+        <div className="modal-backdrop"><section className="merge-modal"><button className="modal-close" onClick={() => { setPendingMerge(null); setPendingSheets([]); setPendingFileName(""); }}><X size={17} /></button><span className="eyebrow">SECOND WORKBOOK DETECTED</span><h2>What should happen to the current dashboard?</h2><p>Found {format(pendingMerge.rows.length)} records in “{pendingMerge.name}”. You can append them to the current worksheet or start a fresh report.</p><div className="modal-actions"><button className="button button-outline" onClick={replaceWithPending}>Replace current data</button><button className="button button-primary" onClick={appendPending}>Append rows</button></div></section></div>
+      )}
+
+      {busy && <div className="progress-toast"><div><span>Reading your workbook locally…</span><b>{progress}%</b></div><div className="progress-track"><i style={{ width: progress + "%" }} /></div></div>}
+      {message && <div className="message-toast"><span>{message}</span><button onClick={() => setMessage("")}><X size={15} /></button></div>}
+    </main>
+  );
 }
