@@ -228,7 +228,7 @@ export default function Dashboard(){
  const dailyCritical=useMemo(()=>{
   if(!dateCol||!criticalRows.length)return [];
   const m=new Map<string,{day:string;on:number;off:number}>();
-  criticalRows.forEach(r=>{const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)return;const x=m.get(d)||{day:d,on:0,off:0};const loc=(locationCol?clean(r[locationCol]):"").toLowerCase(),qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;if(/off/.test(loc))x.off+=qty;else x.on+=qty;m.set(d,x)});
+  criticalRows.forEach(r=>{const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)return;const x=m.get(d)||{day:d,on:0,off:0};const loc=locationGroup(locationCol?clean(r[locationCol]):""),qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;if(loc==="Off Location")x.off+=qty;else x.on+=qty;m.set(d,x)});
   return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-31);
  },[dateCol,criticalRows,locationCol,criticalIsNumeric,criticalCol]);
  const teamScorecard=useMemo(()=>{
