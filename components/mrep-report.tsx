@@ -25,6 +25,10 @@ const fmt = (v: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 
 const percent = (a: number, b: number) => b ? a / b * 100 : 0;
 const monthName = (v: unknown) => {
   const s = clean(v).toUpperCase();
+  if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) {
+    const d = new Date(s);
+    if (!Number.isNaN(d.getTime())) return d.toLocaleString("en", { month: "short" }).toUpperCase();
+  }
   const m = s.match(/^([A-Z]{3,9})/);
   if (m) return m[1].slice(0, 3);
   const d = new Date(s);
@@ -139,7 +143,7 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
   const completeness = filtered.length && columns.length ? 100*(1-filtered.reduce((a,r)=>a+columns.filter(c=>!clean(r[c])).length,0)/(filtered.length*columns.length)) : 0;
   const flagged = f.flag ? filtered.filter(r=>!!clean(r[f.flag]) && !/^(0|false|no|ok)$/i.test(clean(r[f.flag]))).length : 0;
   const lastCpRows = f.lastCp ? [...filtered].filter(r=>clean(r[f.lastCp])).slice(0,12) : [];
-  const explorerRows = explorerMode==="teams" ? byTeam : explorerMode==="zones" ? byZone : filtered.filter(r=>clean(r[f.employeeName])).map(r=>({name:clean(r[f.employeeName]),team:clean(r[f.team]),zone:clean(r[f.zone]),done:number(r[f.done]),plan:number(r[f.plan]),attainment:percent(number(r[f.done]),number(r[f.plan])),onTime:0,onLocation:0}));
+  const explorerRows: any[] = explorerMode==="teams" ? byTeam : explorerMode==="zones" ? byZone : filtered.filter(r=>clean(r[f.employeeName])).map(r=>({name:clean(r[f.employeeName]),team:clean(r[f.team]),zone:clean(r[f.zone]),done:number(r[f.done]),plan:number(r[f.plan]),attainment:percent(number(r[f.done]),number(r[f.plan])),onTime:0,onLocation:0}));
   const criticalTeam = useMemo(() => {
     if (!cf.team) return [];
     const map=new Map<string,{name:string;value:number;on:number;off:number}>();
