@@ -74,3 +74,18 @@ button:disabled{opacity:.4;cursor:default}
 .dashboard-shell .text-\[\#718096\]{color:var(--muted)!important}
 @media(max-width:900px){.dashboard-page{width:94%;padding-top:24px}.dashboard-control-bar{flex-wrap:wrap}.dashboard-filter-drawer{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.dashboard-topbar-inner{height:64px}.dashboard-page{width:calc(100% - 28px);padding-top:20px}.dashboard-report-heading{margin-bottom:18px}.dashboard-report-heading h1{font-size:27px}.dashboard-control-bar{align-items:flex-start;flex-direction:column}.dashboard-control-bar>div:last-child{width:100%;display:flex;flex-wrap:wrap}.dashboard-inline-field{flex:1;min-width:120px;align-items:flex-start;flex-direction:column;gap:4px}.dashboard-inline-field select{width:100%;max-width:none}.dashboard-refine-button,.dashboard-reset-button{flex:1}.dashboard-filter-drawer{grid-template-columns:1fr}.dashboard-metric-grid>.panel{min-height:115px;padding:15px}.dashboard-metric-grid>.panel:first-child>div:nth-child(2){font-size:25px}}
+
+
+/* Reference-led report charts */
+.dashboard-shell .reference-chart{display:block;width:100%;height:auto;min-width:560px;margin-top:11px;overflow:visible;font-family:Arial,sans-serif}
+.dashboard-shell .chart-wrap{width:100%;overflow-x:auto}
+.dashboard-shell .reference-donut{width:178px;max-width:46%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;flex:none}
+.dashboard-shell .reference-donut-inner{width:68%;height:68%;border-radius:50%;background:#fff;display:grid;align-content:center;justify-items:center;box-shadow:0 0 0 1px #e1e8f0}
+.dashboard-shell .reference-donut-inner b{font-size:clamp(22px,2.1vw,31px);letter-spacing:-.5px;color:var(--ink)}
+.dashboard-shell .reference-donut-inner span{font-size:11px;line-height:1.2;color:var(--muted)}
+.dashboard-shell .panel{padding:22px;border-radius:17px;box-shadow:0 5px 16px #1631490d}
+.dashboard-shell .panel h2{font-size:18px;letter-spacing:-.4px}
+.dashboard-shell .panel table{white-space:nowrap}
+.dashboard-shell .panel th,.dashboard-shell .panel td{padding:12px 14px}
+.dashboard-shell .panel th{font-size:10px;letter-spacing:.035em;text-transform:uppercase}
+@media(max-width:700px){.dashboard-shell .reference-chart{min-width:540px}.dashboard-shell .panel{padding:16px}}
