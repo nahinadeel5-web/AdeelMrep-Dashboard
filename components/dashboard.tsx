@@ -10,6 +10,7 @@ const isNum=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
 const numericValue=(row:Row,key:string):number=>{const value=row[key];return typeof value==="number"&&Number.isFinite(value)?value:0};
 const fmt=(n:number)=>new Intl.NumberFormat("en",{maximumFractionDigits:1}).format(n);
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const locationGroup=(value:string)=>{const n=norm(value);if(/off|out|outside|external|non local/.test(n))return "Off Location";if(/on location|on site|local|inside/.test(n)||n==="on")return "On Location";return value||"Unspecified"};
 function dateValue(v:unknown){if(v instanceof Date)return v.toISOString().slice(0,10);const s=clean(v);if(!s)return "";if(/^\d{4}[-/]\d{1,2}/.test(s))return s.slice(0,10).replaceAll("/","-");const d=new Date(s);return !Number.isNaN(d.getTime())&&s.length>5?d.toISOString().slice(0,10):""}
 function fieldScore(c:string,words:string[]){const n=norm(c);return words.reduce((a,w)=>a+(n.includes(w)?1:0),0)}
 function Panel({title,subtitle,children,action}:{title:string;subtitle?:string;children:React.ReactNode;action?:React.ReactNode}){return <section className="panel min-w-0 p-5"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold text-[#17243a]">{title}</h2>{subtitle&&<p className="mt-1 text-xs text-[#89958b]">{subtitle}</p>}</div>{action}</div>{children}</section>}
@@ -242,7 +243,7 @@ export default function Dashboard(){
   filtered.forEach(r=>{const name=clean(r[zoneCol])||"Unassigned";const x=m.get(name)||{zone:name,records:0,planned:0,completed:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);m.set(name,x)});
   return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
  },[filtered,zoneCol,plannedCol,completedCol]);
- const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=clean(r[locationCol])||"Unspecified",qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;m.set(k,(m.get(k)||0)+qty)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol,criticalIsNumeric,criticalCol]);
+ const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=locationGroup(clean(r[locationCol])),qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;m.set(k,(m.get(k)||0)+qty)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol,criticalIsNumeric,criticalCol]);
  const callTotal=completedCol?filtered.reduce((n,r)=>n+numericValue(r,completedCol),0):0;
  const plannedTotal=plannedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCol),0):0;
  const plannedCompletedTotal=plannedCompletedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCompletedCol),0):0;
