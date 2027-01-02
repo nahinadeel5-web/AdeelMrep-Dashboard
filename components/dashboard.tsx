@@ -72,6 +72,9 @@ export default function Dashboard(){
   const actual=filtered.reduce((n,r)=>n+(isNum(r[pair.actual])?r[pair.actual]:0),0);
   return {...pair,planned,actual,attainment:planned?actual/planned*100:0};
  }).filter(x=>x.planned!==0||x.actual!==0),[measurePairs,filtered]);
+
+ const dateTrend=useMemo(()=>{if(!dateCol)return[];const m=new Map<string,{label:string;records:number;value:number}>();for(const r of filtered){const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)continue;const k=d.length>=7?d.slice(0,7):d;const x=m.get(k)||{label:k,records:0,value:0};x.records++;if(measure&&isNum(r[measure]))x.value+=r[measure];m.set(k,x)}return [...m.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24)},[filtered,dateCol,measure]);
+ const categoryCol=dimensionCols.includes(selectedDimension)?selectedDimension:dimensionCols[0];
  const pairedComparison=useMemo(()=>{
   const dimension=teamCol||categoryCol;
   if(!dimension||!measurePairs.length)return [];
@@ -79,9 +82,6 @@ export default function Dashboard(){
   filtered.forEach(r=>{const name=clean(r[dimension])||"Unassigned";const x=groups.get(name)||{name,planned:0,actual:0};if(isNum(r[pair.planned]))x.planned+=r[pair.planned];if(isNum(r[pair.actual]))x.actual+=r[pair.actual];groups.set(name,x)});
   return [...groups.values()].sort((a,b)=>b.actual-a.actual).slice(0,12);
  },[teamCol,categoryCol,measurePairs,filtered]);
-
- const dateTrend=useMemo(()=>{if(!dateCol)return[];const m=new Map<string,{label:string;records:number;value:number}>();for(const r of filtered){const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)continue;const k=d.length>=7?d.slice(0,7):d;const x=m.get(k)||{label:k,records:0,value:0};x.records++;if(measure&&isNum(r[measure]))x.value+=r[measure];m.set(k,x)}return [...m.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24)},[filtered,dateCol,measure]);
- const categoryCol=dimensionCols.includes(selectedDimension)?selectedDimension:dimensionCols[0];
  const distribution=useMemo(()=>{if(!categoryCol)return[];const m=new Map<string,number>();filtered.forEach(r=>{const k=clean(r[categoryCol])||"Blank";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10)},[filtered,categoryCol]);
  const comparisons=useMemo(()=>{const dim=teamCol||categoryCol;if(!dim)return[];const m=new Map<string,{name:string;records:number;value:number}>();filtered.forEach(r=>{const k=clean(r[dim])||"Blank";const x=m.get(k)||{name:k,records:0,value:0};x.records++;if(measure&&isNum(r[measure]))x.value+=r[measure];m.set(k,x)});return [...m.values()].sort((a,b)=>b.value-a.value).slice(0,20)},[filtered,teamCol,categoryCol,measure]);
  const leaderboard=useMemo(()=>{if(!teamCol)return[];const m=new Map<string,{name:string;records:number;total:number;average:number}>();filtered.forEach(r=>{const k=clean(r[teamCol])||"Unassigned";const x=m.get(k)||{name:k,records:0,total:0,average:0};x.records++;if(measure&&isNum(r[measure]))x.total+=r[measure];m.set(k,x)});return [...m.values()].map(x=>({...x,average:x.records?x.total/x.records:0})).sort((a,b)=>b.total-a.total)},[filtered,teamCol,measure]);
