@@ -280,13 +280,12 @@ export default function Dashboard() {
     return (preferred(b.column) * 3 - avoid(b.column)) - (preferred(a.column) * 3 - avoid(a.column));
   })[0]?.column || "", [numericStats]);
 
-  const measure = numericColumns.includes(measureChoice) ? measureChoice : defaultMeasure;
-  const dimension = dimensions.includes(dimensionChoice) ? dimensionChoice : dimensions[0] || "";
+  const measure = measureChoice === "__records__" ? "" : numericColumns.includes(measureChoice) ? measureChoice : defaultMeasure;
+  const dimension = dimensionChoice === "__none__" ? "" : dimensions.includes(dimensionChoice) ? dimensionChoice : dimensions[0] || "";
   const planColumn = numericColumns.find(column => /(planned|plan|target|scheduled|budget)/i.test(column)) || "";
   const actualColumn = numericColumns.find(column => /(completed|actual|achieved|done|delivered)/i.test(column) && column !== planColumn) || "";
   const criticalColumn = columns.find(column => /(critical|high risk|priority flag|is critical)/i.test(column)) || "";
   const criticalIsNumeric = numericColumns.includes(criticalColumn);
-  const criticalRows = criticalColumn ? rows.filter(row => criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) > 0 : /^(yes|true|1|critical|high|urgent)$/i.test(clean(row[criticalColumn]))) : [];
   const cpColumn = columns.find(column => /(last contact point|contact point|contactpoint|cp name|cp id)/i.test(column)) || "";
   const locationColumn = columns.find(column => /(location status|on off location|on location|off location|location type|local out)/i.test(column)) || "";
   const employeeColumn = columns.find(column => /(employee|staff|representative|sales rep|agent|officer|person)/i.test(column)) || "";
@@ -378,7 +377,6 @@ export default function Dashboard() {
 
   const missingCells = filteredRows.reduce((sum, row) => sum + columns.filter(column => !clean(row[column])).length, 0);
   const completeness = filteredRows.length && columns.length ? (1 - missingCells / (filteredRows.length * columns.length)) * 100 : 0;
-  const topCategory = categoryData[0];
 
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
@@ -437,8 +435,8 @@ export default function Dashboard() {
           <section className="control-panel">
             <div className="control-title"><div><Filter size={16} /><strong>Explore your data</strong><small>Change the measure, grouping and filters. Every section updates together.</small></div><button className="text-button" onClick={clearFilters}>Reset filters</button></div>
             <div className="control-grid">
-              <label><span>Measure</span><select value={measure} onChange={event => setMeasureChoice(event.target.value)}><option value="">Record count</option>{numericColumns.map(column => <option key={column} value={column}>{column}</option>)}</select></label>
-              <label><span>Compare by</span><select value={dimension} onChange={event => setDimensionChoice(event.target.value)}><option value="">No grouping</option>{dimensions.map(column => <option key={column} value={column}>{column}</option>)}</select></label>
+              <label><span>Measure</span><select value={measure || "__records__"} onChange={event => setMeasureChoice(event.target.value)}><option value="__records__">Record count</option>{numericColumns.map(column => <option key={column} value={column}>{column}</option>)}</select></label>
+              <label><span>Compare by</span><select value={dimension || "__none__"} onChange={event => { setDimensionChoice(event.target.value); setGroupFilter(""); setPage(0); }}><option value="__none__">No grouping</option>{dimensions.map(column => <option key={column} value={column}>{column}</option>)}</select></label>
               {dimension && <label><span>Filter {dimension}</span><select value={groupFilter} onChange={event => { setGroupFilter(event.target.value); setPage(0); }}><option value="">All values</option>{filterOptions.map(value => <option key={value} value={value}>{value}</option>)}</select></label>}
               {dateColumn && <label><span>Filter period</span><select value={periodFilter} onChange={event => { setPeriodFilter(event.target.value); setPage(0); }}><option value="">All periods</option>{periodOptions.map(value => <option key={value} value={value}>{shortPeriod(value)}</option>)}</select></label>}
               <label className="search-control"><span>Search records</span><div><Search size={15} /><input value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} placeholder="Search any column…" /></div></label>
@@ -447,7 +445,7 @@ export default function Dashboard() {
 
           <section className="metric-grid">
             <MetricCard primary label="Records in view" value={format(filteredRows.length)} note={filteredRows.length === rows.length ? "All available records" : "Filtered from " + format(rows.length) + " total"} icon={<Database size={16} />} />
-            <MetricCard label={measure || "Numeric measures"} value={measure ? format(total) : format(columns.length)} note={measure ? "Total across filtered records" : "No numeric measure detected"} icon={<Activity size={16} />} />
+            <MetricCard label={measure || "Numeric fields"} value={measure ? format(total) : format(numericColumns.length)} note={measure ? "Total across filtered records" : numericColumns.length ? "Available numeric measures detected" : "No numeric measure detected"} icon={<Activity size={16} />} />
             <MetricCard label={measure ? "Average " + measure : "Data completeness"} value={measure ? format(average) : format(completeness) + "%"} note={measure ? format(measureValues.length) + " numeric records" : format(missingCells) + " blank cells across this selection"} icon={<TrendingUp size={16} />} />
             <MetricCard label={dimension ? "Distinct " + dimension : "Worksheets"} value={dimension ? format(distinctCount) : format(sheets.length)} note={dimension ? "Unique values in current selection" : "Usable worksheets in this workbook"} icon={<Users size={16} />} />
           </section>
