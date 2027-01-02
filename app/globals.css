@@ -279,3 +279,10 @@ tbody tr:hover{background:#f1f8f7}
 .mr-location-rails b{color:#152c46}
 .mr-location-rails .mr-rail{margin:6px 0 0;height:7px}
 @media(max-width:700px){.mr-team-highlights{grid-template-columns:1fr}.mr-flag-row{grid-template-columns:34px minmax(50px,1fr) 25px}}
+
+.mr-chart-legend{display:flex;align-items:center;justify-content:flex-end;gap:14px;flex-wrap:wrap;color:#62758a;font-size:12px}
+.mr-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.mr-chart-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.mr-panel-head{align-items:center}
+.mr-panel-head h3{font-size:18px}
+@media(max-width:700px){.mr-panel-head{align-items:flex-start;flex-direction:column}.mr-chart-legend{justify-content:flex-start;font-size:10px}}
