@@ -43,6 +43,38 @@ function downloadDashboardReport(fileName:string,columns:string[],rows:Row[]){
  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+
+type ReportSeries={key:string;label:string;color:string};
+function chartStep(value:number){const raw=Math.max(1,value/4),power=Math.pow(10,Math.floor(Math.log10(raw))),unit=raw/power;return (unit<=1?1:unit<=2?2:unit<=5?5:10)*power}
+function ReferenceGroupedBars({data,xKey,series}:{data:Record<string,any>[];xKey:string;series:ReportSeries[]}) {
+ if(!data.length)return <p className="py-8 text-xs text-[#62758a]">No monthly values are available.</p>;
+ const W=660,H=246,L=60,R=12,T=15,B=32,pw=W-L-R,ph=H-T-B,max=Math.max(1,...data.flatMap(d=>series.map(s=>Number(d[s.key]||0)))),step=chartStep(max),top=step*4,gw=pw/data.length,bw=Math.min(35,gw*.3);
+ return <div className="chart-wrap"><svg className="reference-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={series.map(s=>s.label).join(" and ")+" by "+xKey}>
+ {Array.from({length:5},(_,i)=>{const y=T+ph-ph*i/4;return <g key={i}><line x1={L} y1={y} x2={W-R} y2={y} stroke="#e1e8f0"/><text x={L-10} y={y+4} textAnchor="end" fontSize="12" fill="#62758a">{fmt(step*i)}</text></g>})}
+ {data.map((d,i)=>{const gx=L+gw*(i+.5),offsets=series.length===2?[-bw-2,2]:series.map((_,j)=>(j-(series.length-1)/2)*(bw+3));return <g key={String(d[xKey])}>{series.map((s,j)=>{const v=Math.max(0,Number(d[s.key]||0)),h=ph*v/top,x=gx+(offsets[j]??0);return <rect key={s.key} x={x} y={T+ph-h} width={bw} height={Math.max(1,h)} rx="4" fill={s.color}><title>{String(d[xKey])} · {s.label}: {fmt(v)}</title></rect>})}<text x={gx} y={H-7} textAnchor="middle" fontSize="12" fill="#62758a">{String(d[xKey])}</text></g>})}
+ </svg></div>;
+}
+function ReferenceLineChart({data,xKey,series}:{data:Record<string,any>[];xKey:string;series:ReportSeries[]}) {
+ if(!data.length||!series.length)return <p className="py-8 text-xs text-[#62758a]">No trend values are available.</p>;
+ const W=640,H=242,L=57,R=14,T=22,B=31,pw=W-L-R,ph=H-T-B,all=data.flatMap(d=>series.map(s=>Number(d[s.key]||0))),vmin=Math.min(0,...all),vmax=Math.max(10,...all);
+ let step=10,ymin=Math.max(0,Math.floor(vmin/step)*step),ymax=Math.ceil(vmax/step)*step;
+ if(ymax-ymin<20){ymin=Math.max(0,ymin-step);ymax+=step}
+ const xpos=(i:number)=>data.length===1?L+pw/2:L+pw*i/(data.length-1),ypos=(v:number)=>T+ph-ph*(v-ymin)/(ymax-ymin);
+ return <div className="chart-wrap"><svg className="reference-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={series.map(s=>s.label).join(" and ")+" by "+xKey}>
+ {Array.from({length:Math.floor((ymax-ymin)/step)+1},(_,i)=>{const v=ymin+step*i,y=ypos(v);return <g key={i}><line x1={L} y1={y} x2={W-R} y2={y} stroke="#e1e8f0"/><text x={L-10} y={y+4} textAnchor="end" fontSize="12" fill="#62758a">{v}%</text></g>})}
+ {series.map(s=>{const points=data.map((d,i)=>xpos(i)+","+ypos(Number(d[s.key]||0))).join(" ");return <g key={s.key}><polyline points={points} fill="none" stroke={s.color} strokeWidth="2.7" strokeLinejoin="round" strokeLinecap="round"/>{data.map((d,i)=>{const v=Number(d[s.key]||0),x=xpos(i),y=ypos(v);return <g key={String(d[xKey])}><circle cx={x} cy={y} r="4.7" fill={s.color} stroke="#fff" strokeWidth="1.5"><title>{s.label} · {String(d[xKey])}: {v.toFixed(1)}%</title></circle><text x={x} y={y-10} textAnchor="middle" fontSize="11.5" fontWeight="bold" fill={s.color}>{v.toFixed(1)}%</text></g>})}</g>})}
+ {data.map((d,i)=><text key={String(d[xKey])} x={xpos(i)} y={H-7} textAnchor="middle" fontSize="12" fill="#62758a">{String(d[xKey])}</text>)}
+ </svg></div>;
+}
+function ReferenceStackedBars({data}:{data:{day:string;on:number;off:number}[]}) {
+ if(!data.length)return <p className="py-8 text-xs text-[#62758a]">No daily critical-point data is available.</p>;
+ const W=660,H=246,L=60,R=12,T=15,B=38,pw=W-L-R,ph=H-T-B,max=Math.max(1,...data.map(d=>d.on+d.off)),step=chartStep(max),top=step*4,gw=pw/data.length,bw=Math.min(28,gw*.62);
+ return <div className="chart-wrap"><svg className="reference-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Daily critical contact points by location">
+ {Array.from({length:5},(_,i)=>{const y=T+ph-ph*i/4;return <g key={i}><line x1={L} y1={y} x2={W-R} y2={y} stroke="#e1e8f0"/><text x={L-10} y={y+4} textAnchor="end" fontSize="12" fill="#62758a">{fmt(step*i)}</text></g>})}
+ {data.map((d,i)=>{const x=L+gw*(i+.5)-bw/2,ho=ph*d.on/top,hf=ph*d.off/top;return <g key={d.day}><rect x={x} y={T+ph-ho} width={bw} height={Math.max(0,ho)} rx="3" fill="#0ca995"><title>{d.day} · On Location: {fmt(d.on)}</title></rect><rect x={x} y={T+ph-ho-hf} width={bw} height={Math.max(0,hf)} rx="3" fill="#e79945"><title>{d.day} · Off Location: {fmt(d.off)}</title></rect><text x={x+bw/2} y={H-7} textAnchor="middle" fontSize="10" fill="#62758a">{d.day.slice(-2)}</text></g>})}
+ </svg></div>;
+}
+
 export default function Dashboard(){
  const input=useRef<HTMLInputElement>(null);
  const [rows,setRows]=useState<Row[]>([]),[columns,setColumns]=useState<string[]>([]),[fileName,setFileName]=useState("");
