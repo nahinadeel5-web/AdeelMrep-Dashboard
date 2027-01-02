@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Activity, ArrowDownToLine, BarChart3, CheckCircle2, Database, Medal, Search, SlidersHorizontal, Sparkles, Trophy, UploadCloud, Users, X } from "lucide-react";
 type Row=Record<string,string|number|boolean|null>;
 const palette=["#245c49","#91b85c","#d7a84c","#6f8db8","#bd8067","#8b78a9","#55a39a","#c66d91"];
@@ -13,6 +13,32 @@ function dateValue(v:unknown){if(v instanceof Date)return v.toISOString().slice(
 function fieldScore(c:string,words:string[]){const n=norm(c);return words.reduce((a,w)=>a+(n.includes(w)?1:0),0)}
 function Panel({title,subtitle,children,action}:{title:string;subtitle?:string;children:React.ReactNode;action?:React.ReactNode}){return <section className="panel min-w-0 p-5"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold text-[#24372c]">{title}</h2>{subtitle&&<p className="mt-1 text-xs text-[#89958b]">{subtitle}</p>}</div>{action}</div>{children}</section>}
 function Metric({label,value,note,icon}:{label:string;value:string;note:string;icon:React.ReactNode}){return <div className="panel p-4"><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-[#78847b]">{label}</span><span className="grid h-8 w-8 place-items-center rounded-lg bg-[#eff4eb] text-[#50774a]">{icon}</span></div><div className="mt-3 text-2xl font-bold tracking-tight text-[#20352a]">{value}</div><div className="mt-1 text-[10px] text-[#98a198]">{note}</div></div>}
+
+function downloadDashboardReport(fileName:string,columns:string[],rows:Row[]){
+ const doc=document.implementation.createHTMLDocument(fileName||"Interactive dashboard");
+ const style=doc.createElement("style");
+ style.textContent="body{font:14px system-ui;background:#f4f6f2;color:#20352a;margin:0;padding:30px}main{max-width:1200px;margin:auto;background:white;padding:24px;border-radius:16px}pre{white-space:pre-wrap;overflow:auto;background:#f7f9f6;padding:16px;border-radius:10px}";
+ doc.head.appendChild(style);
+ const rootElement=doc.createElement("main");
+ const heading=doc.createElement("h1");
+ heading.textContent=fileName||"Interactive dashboard";
+ const summary=doc.createElement("p");
+ summary.textContent=new Intl.NumberFormat("en").format(rows.length)+" records · "+columns.length+" fields";
+ const subheading=doc.createElement("h2");
+ subheading.textContent="Exported dashboard data";
+ const pre=doc.createElement("pre");
+ pre.textContent=JSON.stringify({columns,rows},null,2);
+ rootElement.append(heading,summary,subheading,pre);
+ doc.body.appendChild(rootElement);
+ const html="<!doctype html>"+new XMLSerializer().serializeToString(doc.documentElement);
+ const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
+ const anchor=document.createElement("a");
+ anchor.href=url;
+ anchor.download="interactive-dashboard.html";
+ anchor.click();
+ window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 export default function Dashboard(){
  const input=useRef<HTMLInputElement>(null);
  const [rows,setRows]=useState<Row[]>([]),[columns,setColumns]=useState<string[]>([]),[fileName,setFileName]=useState("");
@@ -39,31 +65,10 @@ export default function Dashboard(){
  function setFilter(c:string,v:string){setFilters(p=>({...p,[c]:v}));setPage(0)}
  function exportXlsx(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(filtered),"Filtered data");XLSX.writeFile(wb,"insight-workspace-data.xlsx")}
  function exportDashboard(){
-  const doc=document.implementation.createHTMLDocument(fileName||"Interactive dashboard");
-  const style=doc.createElement("style");
-  style.textContent="body{font:14px system-ui;background:#f4f6f2;color:#20352a;margin:0;padding:30px}main{max-width:1200px;margin:auto;background:white;padding:24px;border-radius:16px}pre{white-space:pre-wrap;overflow:auto;background:#f7f9f6;padding:16px;border-radius:10px}";
-  doc.head.appendChild(style);
-  const main=doc.createElement("main");
-  const heading=doc.createElement("h1");
-  heading.textContent=fileName||"Interactive dashboard";
-  const summary=doc.createElement("p");
-  summary.textContent=fmt(filtered.length)+" records · "+columns.length+" fields";
-  const subheading=doc.createElement("h2");
-  subheading.textContent="Exported dashboard data";
-  const pre=doc.createElement("pre");
-  pre.textContent=JSON.stringify({columns,rows:filtered},null,2);
-  main.append(heading,summary,subheading,pre);
-  doc.body.appendChild(main);
-  const html="<!doctype html>"+new XMLSerializer().serializeToString(doc.documentElement);
-  const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
-  const a=document.createElement("a");
-  a.href=url;
-  a.download="interactive-dashboard.html";
-  a.click();
-  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  downloadDashboardReport(fileName,columns,filtered);
   setMessage("Standalone dashboard data report downloaded.");
  }
- return <main className="min-h-screen"><header className="sticky top-0 z-30 border-b border-[#e5eae4] bg-white/95 backdrop-blur"><div className="mx-auto flex h-[70px] max-w-[1550px] items-center justify-between px-5 lg:px-9"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#174d3b] text-[#d7f49a]"><Activity size={21}/></div><div><b className="text-sm">Insight Workspace</b><div className="text-[11px] text-[#849087]">Dynamic business intelligence</div></div></div><div className="flex items-center gap-2"><span className="hidden text-xs text-[#819080] sm:block">{rows.length?fmt(rows.length)+" records analysed":"Ready for a workbook"}</span><button onClick={()=>input.current?.click()} className="flex items-center gap-2 rounded-xl bg-[#174d3b] px-4 py-2.5 text-xs font-semibold text-white"><UploadCloud size={15}/> Upload workbook</button><input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={e=>upload(e.target.files?.[0])}/></div></div></header>
+ return (\n  <main className="min-h-screen"><header className="sticky top-0 z-30 border-b border-[#e5eae4] bg-white/95 backdrop-blur"><div className="mx-auto flex h-[70px] max-w-[1550px] items-center justify-between px-5 lg:px-9"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#174d3b] text-[#d7f49a]"><Activity size={21}/></div><div><b className="text-sm">Insight Workspace</b><div className="text-[11px] text-[#849087]">Dynamic business intelligence</div></div></div><div className="flex items-center gap-2"><span className="hidden text-xs text-[#819080] sm:block">{rows.length?fmt(rows.length)+" records analysed":"Ready for a workbook"}</span><button onClick={()=>input.current?.click()} className="flex items-center gap-2 rounded-xl bg-[#174d3b] px-4 py-2.5 text-xs font-semibold text-white"><UploadCloud size={15}/> Upload workbook</button><input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={e=>upload(e.target.files?.[0])}/></div></div></header>
  <div className="mx-auto max-w-[1550px] px-5 py-7 lg:px-9">{!rows.length?<div className="mx-auto max-w-3xl py-16 text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2e5] text-[#174d3b]"><Sparkles size={30}/></div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#82927f]">Automatic business intelligence</p><h1 className="mt-3 text-4xl font-bold tracking-tight">Every column has a story.</h1><p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#78847b]">Upload a workbook. We inspect its fields and generate the most useful performance views, comparisons, rankings and filters your data supports.</p><button onClick={()=>input.current?.click()} className="mt-7 rounded-xl bg-[#174d3b] px-6 py-3 text-sm font-semibold text-white">Choose Excel or CSV</button><p className="mt-4 text-xs text-[#9aa49b]">Local processing · No paid APIs · 300 MB target</p></div>:<><div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#7f927c]"><CheckCircle2 size={13}/> Workbook intelligence report</div><h1 className="text-3xl font-bold tracking-tight">{fileName.replace(/\.[^.]+$/,"")}</h1><p className="mt-2 text-sm text-[#879289]">{fmt(filtered.length)} of {fmt(rows.length)} records · {columns.length} fields · {numericCols.length} numeric measures · {categorical.length} dimensions</p></div><div className="flex flex-wrap gap-2"><button onClick={exportXlsx} className="rounded-xl border border-[#dfe6df] bg-white px-3 py-2.5 text-xs font-semibold"><ArrowDownToLine className="mr-1 inline" size={14}/> Excel data</button><button onClick={exportDashboard} className="rounded-xl bg-[#174d3b] px-3 py-2.5 text-xs font-semibold text-white"><ArrowDownToLine className="mr-1 inline" size={14}/> Download dashboard</button><button onClick={()=>input.current?.click()} className="rounded-xl border border-[#dfe6df] bg-white px-3 py-2.5 text-xs font-semibold">Replace file</button></div></div>
  <div className="mb-5 rounded-2xl border border-[#e4eae2] bg-white p-4"><div className="mb-3 flex items-center gap-2 text-xs font-bold text-[#526457]"><SlidersHorizontal size={15}/> Dashboard controls <span className="font-normal text-[#9aa49b]">· selections update all sections</span><button className="ml-auto text-[#71964f]" onClick={()=>{setFilters({});setSearch("");setPage(0);setSelectedMeasure("");setSelectedDimension("")}}>Reset all</button></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{filtersAvailable.map(c=><label key={c} className="min-w-0"><span className="mb-1 block truncate text-[10px] font-bold uppercase tracking-wider text-[#8b968d]">{c}</span><select value={filters[c]||""} onChange={e=>setFilter(c,e.target.value)} className="w-full rounded-lg border border-[#e5eae4] bg-[#fafbf9] px-3 py-2.5 text-xs"><option value="">All {c}</option>{[...new Set(rows.map(r=>clean(r[c])).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(v=><option key={v} value={v}>{v}</option>)}</select></label>)}</div><div className="mt-3 flex flex-wrap items-center gap-3"><label className="text-[10px] font-bold uppercase tracking-wider text-[#8b968d]">Measure <select value={measure||""} onChange={e=>setSelectedMeasure(e.target.value)} className="ml-2 rounded-lg border border-[#e5eae4] bg-[#fafbf9] px-3 py-2 text-xs font-normal normal-case">{numericCols.map(c=><option key={c} value={c}>{c}</option>)}</select></label><label className="text-[10px] font-bold uppercase tracking-wider text-[#8b968d]">Compare by <select value={categoryCol||""} onChange={e=>setSelectedDimension(e.target.value)} className="ml-2 rounded-lg border border-[#e5eae4] bg-[#fafbf9] px-3 py-2 text-xs font-normal normal-case">{dimensionCols.map(c=><option key={c} value={c}>{c}</option>)}</select></label><span className="flex min-w-[220px] flex-1 items-center gap-2"><Search size={15} className="text-[#91a08f]"/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} placeholder="Search across every field…" className="w-full max-w-md rounded-lg border border-[#e5eae4] px-3 py-2 text-xs outline-none focus:border-[#91b85c]"/></span></div></div>
  <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Records in view" value={fmt(filtered.length)} note="After all selected filters" icon={<Database size={17}/>} /><Metric label="Numeric measures" value={String(numericCols.length)} note={numericCols.slice(0,2).join(" · ")||"No numeric fields"} icon={<BarChart3 size={17}/>} /><Metric label={measure||"Total numeric value"} value={measure?fmt(sum):"—"} note={measure?"Sum across filtered records":"No suitable measure detected"} icon={<Activity size={17}/>} /><Metric label={teamCol?"Teams / groups":"Dimensions"} value={teamCol?String(leaderboard.length):String(categorical.length)} note={teamCol?teamCol:"Categorical fields detected"} icon={<Users size={17}/>} /></div>
@@ -75,5 +80,4 @@ export default function Dashboard(){
  <Panel title="Full data explorer" subtitle="All columns, searchable and paginated. Select a team, month, region or category above to cross-filter the dashboard." action={<span className="text-[10px] text-[#89958b]">Page {page+1} of {Math.max(1,Math.ceil(filtered.length/25))}</span>}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[#879289]">Showing {fmt(Math.min(25,Math.max(0,filtered.length-page*25)))} of {fmt(filtered.length)} records</span><button onClick={()=>setShowAllFields(v=>!v)} className="text-xs font-semibold text-[#66864e]">{showAllFields?"Show fewer columns":"Show all columns"}</button></div><div className="overflow-auto"><table className="w-full min-w-[750px] text-left text-xs"><thead className="bg-[#f8faf7] text-[10px] uppercase tracking-wider text-[#8b968d]"><tr>{(showAllFields?columns:columns.slice(0,8)).map(c=><th key={c} className="whitespace-nowrap px-3 py-3">{c}</th>)}</tr></thead><tbody>{table.map((r,i)=><tr key={page*25+i} className="border-t border-[#f0f2ef] hover:bg-[#fbfcfa]">{(showAllFields?columns:columns.slice(0,8)).map(c=><td key={c} className="max-w-[230px] truncate px-3 py-3 text-[#59665d]">{clean(r[c])||"—"}</td>)}</tr>)}</tbody></table></div><div className="mt-4 flex justify-end gap-2"><button disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Previous</button><button disabled={(page+1)*25>=filtered.length} onClick={()=>setPage(p=>p+1)} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button></div></Panel>
  <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-[#89958b]"><span>Detected dimensions: {categorical.join(" · ")||"None"}</span><span>·</span><span>Detected measures: {numericCols.join(" · ")||"None"}</span></div></>}
  {busy&&<div className="fixed inset-x-5 bottom-5 z-50 mx-auto max-w-lg rounded-xl border bg-white p-4 shadow-xl"><div className="mb-2 flex justify-between text-xs font-semibold"><span>Analysing workbook locally…</span><span>{progress}%</span></div><div className="h-2 overflow-hidden rounded-full bg-[#edf1ec]"><div className="h-full bg-[#71964f]" style={{width:progress+"%"}}/></div></div>}
- {message&&<div className="mt-4 flex items-center justify-between rounded-xl border border-[#dce8d5] bg-[#f0f6eb] px-4 py-3 text-xs text-[#42613d]"><span>{message}</span><button onClick={()=>setMessage("")}><X size={14}/></button></div>}</div></main>
-}
+ {message&&<div className="mt-4 flex items-center justify-between rounded-xl border border-[#dce8d5] bg-[#f0f6eb] px-4 py-3 text-xs text-[#42613d]"><span>{message}</span><button onClick={()=>setMessage("")}><X size={14}/></button></div>}</div></main>\n );\n}
