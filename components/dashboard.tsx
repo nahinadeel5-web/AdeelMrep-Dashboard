@@ -177,7 +177,7 @@ export default function Dashboard(){
  const criticalCol=findField(["critical cp","critical contact","critical point","cp critical"]);
  const locationCol=findField(["location status","cp location","on off location","location type","on location","off location"]);
  const qualityCol=findField(["contact point quality","cp quality","quality score","record quality","data quality"]);
- const criticalRows=useMemo(()=>filtered.filter(r=>{const vals=[criticalCol?clean(r[criticalCol]):"",cpCol?clean(r[cpCol]):"",statusCol?clean(r[statusCol]):""].join(" ").toLowerCase();return /critical/.test(vals)}),[filtered,criticalCol,cpCol,statusCol]);
+ const criticalRows=useMemo(()=>filtered.filter(r=>{const raw=criticalCol?clean(r[criticalCol]):"";const vals=[raw,cpCol?clean(r[cpCol]):"",statusCol?clean(r[statusCol]):""].join(" ").toLowerCase();return /critical|yes|true|flagged/.test(vals)||(criticalCol&&numericValue(r,criticalCol)>0)}),[filtered,criticalCol,cpCol,statusCol]);
  const monthlyScorecard=useMemo(()=>{
   if(!dateCol)return [];
   const m=new Map<string,{month:string;planned:number;completed:number;records:number;critical:number}>();
