@@ -152,6 +152,7 @@ export default function Dashboard() {
   const [groupFilter, setGroupFilter] = useState("");
   const [periodFilter, setPeriodFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [showAllFields, setShowAllFields] = useState(false);
   const [pendingMerge, setPendingMerge] = useState<{ name: string; rows: Row[]; columns: string[] } | null>(null);
 
   const activeSheet = sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
@@ -302,7 +303,7 @@ export default function Dashboard() {
   const criticalTotal = criticalIsNumeric ? filteredCriticalRows.reduce((sum, row) => sum + (numeric(row[criticalColumn]) || 0), 0) : filteredCriticalRows.length;
   const latestContactRows = cpColumn ? [...filteredRows].filter(row => clean(row[cpColumn])).sort((a, b) => (dateKey(b[dateColumn]) || "").localeCompare(dateKey(a[dateColumn]) || "")).slice(0, 15) : [];
   const locationBreakdown = locationColumn ? [...filteredCriticalRows.reduce((map, row) => { const key = clean(row[locationColumn]) || "Unspecified"; map.set(key, (map.get(key) || 0) + (criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) : 1)); return map; }, new Map<string, number>())].map(([name, value]) => ({ name, value })) : [];
-  const criticalDaily = dateColumn && locationColumn ? [...filteredCriticalRows.reduce((map, row) => { const day = dateKey(row[dateColumn]); if (!day) return map; const entry = map.get(day) || { day, on: 0, off: 0 }; const amount = criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) : 1; if (/on location|on site|onsite/i.test(clean(row[locationColumn]))) entry.on += amount; else if (/off location|off site|offsite/i.test(clean(row[locationColumn]))) entry.off += amount; map.set(day, entry); return map; }, new Map<string, {day:string;on:number;off:number}>()).values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-21) : [];
+  const criticalDaily = dateColumn && locationColumn ? [...filteredCriticalRows.reduce((map, row) => { const day = dateKey(row[dateColumn]); if (!day) return map; const entry = map.get(day) || { day, on: 0, off: 0 }; const amount = criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) : 1; if (/on location|on site|onsite|^(on|yes|true|1)$/i.test(clean(row[locationColumn]))) entry.on += amount; else if (/off location|off site|offsite|^(off|no|false|0)$/i.test(clean(row[locationColumn]))) entry.off += amount; map.set(day, entry); return map; }, new Map<string, {day:string;on:number;off:number}>()).values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-21) : [];
   const measureValues = filteredRows.map(row => numeric(row[measure])).filter((value): value is number => value !== null);
   const total = measureValues.reduce((sum, value) => sum + value, 0);
   const average = measureValues.length ? total / measureValues.length : 0;
@@ -381,6 +382,7 @@ export default function Dashboard() {
   const pageSize = 25;
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const visibleRows = filteredRows.slice(page * pageSize, (page + 1) * pageSize);
+  const visibleColumns = showAllFields ? columns : columns.slice(0, 10);
   const filterOptions = dimension ? [...new Set(rows.map(row => clean(row[dimension])).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
   const periodOptions = dateColumn ? [...new Set(rows.map(row => dateKey(row[dateColumn]).slice(0, 7)).filter(Boolean))].sort() : [];
 
@@ -398,7 +400,7 @@ export default function Dashboard() {
           </div>
           <div className="topbar-actions">
             {rows.length > 0 && <button className="button button-ghost" onClick={() => input.current?.click()}><UploadCloud size={15} /> Upload another file</button>}
-            {rows.length > 0 && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, filteredRows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
+            {rows.length > 0 && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, rows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
             <input ref={input} type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.ods" className="hidden" onChange={event => upload(event.target.files?.[0])} />
           </div>
         </div>
@@ -502,8 +504,8 @@ export default function Dashboard() {
             </Panel>
           )}
 
-          <Panel title="Data explorer" subtitle="Search, filter and inspect the rows used to generate this report" action={<span className="result-count">{format(filteredRows.length)} records</span>}>
-            <div className="table-wrap"><table><thead><tr>{columns.slice(0, 10).map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{visibleRows.map((row, index) => <tr key={page * pageSize + index}>{columns.slice(0, 10).map(column => <td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
+          <Panel title="Data explorer" subtitle="Search, filter and inspect the rows used to generate this report" action={<div className="explorer-actions"><span className="result-count">{format(filteredRows.length)} records</span><button className="text-button" onClick={() => setShowAllFields(value => !value)}>{showAllFields ? "Show key columns" : "Show all columns"}</button></div>}>
+            <div className="table-wrap"><table><thead><tr>{visibleColumns.map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{visibleRows.map((row, index) => <tr key={page * pageSize + index}>{visibleColumns.map(column => <td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
             <div className="table-footer"><span>Page {page + 1} of {pageCount} · {format(filteredRows.length)} matching records</span><div><button className="button button-outline" disabled={page === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>Previous</button><button className="button button-outline" disabled={page + 1 >= pageCount} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))}>Next</button></div></div>
           </Panel>
           <div className="footer-note"><span>Detected measures: {numericColumns.join(" · ") || "None"}</span><span>Detected dimensions: {dimensions.join(" · ") || "None"}</span><span>Completeness: {format(completeness)}%</span></div>
