@@ -9,7 +9,7 @@ const clean=(v:unknown)=>v===null||v===undefined?"":String(v).trim();
 const isNum=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
 const numericValue=(row:Row,key:string):number=>{const value=row[key];return typeof value==="number"&&Number.isFinite(value)?value:0};
 const fmt=(n:number)=>new Intl.NumberFormat("en",{maximumFractionDigits:1}).format(n);
-function chartLabel(value:unknown){const s=String(value??"");if(/^\\d{4}-\\d{2}$/.test(s)){const [y,m]=s.split("-").map(Number);return new Date(y,m-1,1).toLocaleDateString("en",{month:"short",year:"2-digit"})}if(/^\\d{4}-\\d{2}-\\d{2}$/.test(s)){const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("en",{month:"short",day:"numeric"})}return s.length>18?s.slice(0,18):s}
+function chartLabel(value:unknown){const s=String(value??"");if(/^\d{4}-\d{2}$/.test(s)){const [y,m]=s.split("-").map(Number);return new Date(y,m-1,1).toLocaleDateString("en",{month:"short",year:"2-digit"})}if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString("en",{month:"short",day:"numeric"})}return s.length>18?s.slice(0,18):s}
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 const locationGroup=(value:string)=>{const n=norm(value);if(/off|out|outside|external|non local/.test(n))return "Off Location";if(/on location|on site|local|inside/.test(n)||n==="on")return "On Location";return value||"Unspecified"};
 function dateValue(v:unknown){if(v instanceof Date)return v.toISOString().slice(0,10);const s=clean(v);if(!s)return "";if(/^\d{4}[-/]\d{1,2}/.test(s))return s.slice(0,10).replaceAll("/","-");const d=new Date(s);return !Number.isNaN(d.getTime())&&s.length>5?d.toISOString().slice(0,10):""}
