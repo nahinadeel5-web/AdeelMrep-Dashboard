@@ -289,7 +289,7 @@ export default function Dashboard(){
    <Metric label="On Location CP" value={onLocationCpCol&&totalCpCol?fmt(onLocationCpRate)+"%":"Not available"} note={onLocationCpCol&&totalCpCol?onLocationCpCol+" ÷ "+totalCpCol:"Requires on-location and total contact-point fields"} icon={<Users size={17}/>} />
   </div>
   <div className="grid gap-4 xl:grid-cols-[1.55fr_1fr]">
-   <Panel title="Call volume" subtitle={plannedCol&&completedCol?"Planned vs completed calls by month":"Monthly record volume · planned/completed fields not both detected"}>
+   <Panel title="Call volume" subtitle={plannedCol&&completedCol?"Planned vs completed calls by month":"Monthly record volume · planned/completed fields not both detected"} action={<div className="flex gap-3 text-[11px] text-[#62758a]"><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#afc6ec]"/>Planned</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#0ca995]"/>Completed</span></div>}>
     {monthlyScorecard.length>0&&plannedCol&&completedCol?<ReferenceGroupedBars data={monthlyScorecard} xKey="month" series={[{key:"planned",label:"Planned",color:"#afc6ec"},{key:"completed",label:"Completed",color:"#0ca995"}]}/>:dateTrend.length>0?<ReferenceGroupedBars data={dateTrend.map(x=>({month:x.label,records:x.records}))} xKey="month" series={[{key:"records",label:"Records",color:"#0ca995"}]}/>:<p className="py-10 text-xs text-[#62758a]">A usable date field was not detected.</p>}
    </Panel>
    <Panel title="Call mix" subtitle={plannedCompletedCol&&completedCol?"Planned and unplanned completed calls":categoryCol?"Distribution by "+categoryCol:"Record composition"}>
@@ -298,7 +298,7 @@ export default function Dashboard(){
    </Panel>
   </div>
   <div className="grid gap-4 xl:grid-cols-2">
-   <Panel title="Call attainment & plan fulfilment" subtitle="Monthly completed calls compared with planned calls">
+   <Panel title="Call attainment & plan fulfilment" subtitle="Monthly completed calls compared with planned calls" action={<div className="flex gap-3 text-[11px] text-[#62758a]"><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#0ca995]"/>Call attainment</span>{plannedCompletedCol&&<span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#527fd7]"/>Plan fulfilment</span>}</div>}>
     {monthlyScorecard.length>0&&plannedCol&&completedCol?<ReferenceLineChart data={monthlyScorecard} xKey="month" series={plannedCompletedCol?[{key:"attainment",label:"Call attainment",color:"#0ca995"},{key:"planFulfillment",label:"Plan fulfilment",color:"#527fd7"}]:[{key:"attainment",label:"Call attainment",color:"#0ca995"}]}/>:<p className="py-10 text-xs text-[#62758a]">This chart requires a date, planned and completed fields.</p>}
    </Panel>
    <Panel title="Contact-point quality" subtitle={monthlyQuality.length?"On-time and on-location rates across selected months":qualityCol?"Quality values from "+qualityCol:"Quality indicators detected from available fields"}>
