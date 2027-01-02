@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import MrepReport from "./mrep-report";
 import {
   Activity, ArrowDownToLine, BarChart3, CalendarDays, CheckCircle2, ChevronDown,
   Database, FileSpreadsheet, Filter, Layers3, Search, Sparkles, Table2,
@@ -158,6 +159,11 @@ export default function Dashboard() {
   const activeSheet = sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
   const rows = activeSheet?.rows || [];
   const columns = activeSheet?.columns || [];
+  const isMrep = ["team", "zone", "month", "planned", "completed"].every(term => columns.some(column => {
+    const name = normalise(column);
+    return term === "planned" ? /planned.*call|call.*plan/.test(name) : term === "completed" ? /completed.*call|call.*completed/.test(name) : name === term || name.includes(term);
+  })) && columns.some(column => /contact point|\bcp\b|employee name/.test(normalise(column)));
+
 
   function parseWorkbook(file: File): Promise<ParsedWorkbook> {
     return new Promise((resolve, reject) => {
@@ -424,6 +430,8 @@ export default function Dashboard() {
           </div>
           <div className="upload-formats"><FileSpreadsheet size={17} /><span>Excel (.xlsx, .xls, .xlsm)</span><span>CSV</span><span>OpenDocument (.ods)</span><span>Up to 300 MB</span></div>
         </section>
+      ) : isMrep ? (
+        <MrepReport fileName={fileName} sheets={sheets} activeSheetName={activeSheet?.name || ""} />
       ) : (
         <div className="dashboard-content">
           <div className="report-heading">
