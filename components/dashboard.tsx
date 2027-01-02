@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { Area, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Activity, ArrowDownToLine, BarChart3, CheckCircle2, Database, Medal, Search, SlidersHorizontal, Sparkles, Trophy, UploadCloud, Users, X } from "lucide-react";
 type Row=Record<string,string|number|boolean|null>;
 const palette=["#245c49","#91b85c","#d7a84c","#6f8db8","#bd8067","#8b78a9","#55a39a","#c66d91"];
