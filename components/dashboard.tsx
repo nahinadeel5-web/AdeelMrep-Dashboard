@@ -476,7 +476,7 @@ export default function Dashboard() {
                 <MetricCard label="Attainment" value={format(filteredRows.reduce((sum, row) => sum + (numeric(row[planColumn]) || 0), 0) ? filteredRows.reduce((sum, row) => sum + (numeric(row[actualColumn]) || 0), 0) / filteredRows.reduce((sum, row) => sum + (numeric(row[planColumn]) || 0), 0) * 100 : 0) + "%"} note="Completed divided by planned" icon={<TrendingUp size={16} />} />
               </section>
               <section className="chart-grid">
-                <Panel title="Planned vs completed" subtitle="Side-by-side comparison by " + (dimension || "record set")}>
+                <Panel title="Planned vs completed" subtitle={"Side-by-side comparison by " + (dimension || "record set")}>
                   {comparisonData.length > 0 ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={285}><BarChart data={comparisonData} margin={{ top: 12, right: 10, left: 0, bottom: 4 }}><CartesianGrid stroke="#e9eef3" vertical={false} /><XAxis dataKey="name" tick={tickStyle} axisLine={false} tickLine={false} /><YAxis tick={tickStyle} axisLine={false} tickLine={false} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="planned" name="Planned" fill="#afc6ec" radius={[4, 4, 0, 0]} /><Bar dataKey="actual" name="Completed" fill="#0b8f83" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div> : <div className="empty-state">No grouping field is available for this comparison.</div>}
                 </Panel>
                 <Panel title="Monthly scorecard" subtitle="Planned, completed and attainment by month">
