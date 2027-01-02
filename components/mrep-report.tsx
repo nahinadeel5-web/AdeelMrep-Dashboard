@@ -1,0 +1,211 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Activity, CalendarDays, CheckCircle2, Download, Filter, MapPin, Search, Users } from "lucide-react";
+import {
+  Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart,
+  ResponsiveContainer, Tooltip, XAxis, YAxis
+} from "recharts";
+
+type RowData = Record<string, string | number | boolean | null>;
+type Sheet = { name: string; columns: string[]; rows: RowData[] };
+type Props = { fileName: string; sheets: Sheet[]; activeSheetName: string };
+
+const C = { navy: "#10263e", ink: "#152c46", muted: "#62758a", teal: "#0ca995", tealDark: "#09796e", ice: "#afc6ec", orange: "#e79945", blue: "#527fd7", line: "#e1e8f0" };
+const PALETTE = [C.teal, C.blue, C.orange, "#7c8fbd", "#80a99d", "#bd8b9c", "#9aabbd"];
+const clean = (v: unknown) => v === null || v === undefined ? "" : String(v).trim();
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const number = (v: unknown) => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const s = clean(v).replace(/[,$%()\s]/g, "");
+  if (!s || !/^-?\d+(\.\d+)?$/.test(s)) return 0;
+  return Number(s);
+};
+const fmt = (v: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(v);
+const percent = (a: number, b: number) => b ? a / b * 100 : 0;
+const monthName = (v: unknown) => {
+  const s = clean(v).toUpperCase();
+  const m = s.match(/^([A-Z]{3,9})/);
+  if (m) return m[1].slice(0, 3);
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 3) : d.toLocaleString("en", { month: "short" }).toUpperCase();
+};
+const shortDate = (v: unknown) => {
+  const d = new Date(clean(v));
+  return Number.isNaN(d.getTime()) ? clean(v) : d.toLocaleDateString("en", { day: "2-digit", month: "short" });
+};
+function resolve(columns: string[], patterns: RegExp[]) {
+  return columns.find(c => patterns.some(p => p.test(norm(c)))) || "";
+}
+function aggregate(rows: RowData[], f: Record<string, string>) {
+  const sum = (key: string) => key ? rows.reduce((a, r) => a + number(r[key]), 0) : 0;
+  return {
+    records: rows.length, employees: new Set(rows.map(r => clean(r[f.employee])).filter(Boolean)).size,
+    cp: sum(f.cp), ot: sum(f.ot), ol: sum(f.ol), plan: sum(f.plan), done: sum(f.done), pdc: sum(f.pdc), olcall: sum(f.olcall)
+  };
+}
+function Panel({ eyebrow, title, subtitle, children, action }: { eyebrow?: string; title: string; subtitle?: string; children: React.ReactNode; action?: React.ReactNode }) {
+  return <article className="mr-panel"><div className="mr-panel-head"><div>{eyebrow && <span className="mr-mini-label">{eyebrow}</span>}<h3>{title}</h3>{subtitle && <p>{subtitle}</p>}</div>{action}</div>{children}</article>;
+}
+function Donut({ data, totalLabel }: { data: {name:string;value:number;color:string}[]; totalLabel: string }) {
+  const total = data.reduce((a, x) => a + x.value, 0);
+  return <div className="mr-donut-layout"><div className="mr-donut"><ResponsiveContainer width="100%" height={205}><PieChart><Pie data={data} dataKey="value" nameKey="name" innerRadius={66} outerRadius={91} paddingAngle={2} stroke="none">{data.map(x => <Cell key={x.name} fill={x.color} />)}</Pie><Tooltip formatter={(v:number) => fmt(v)} /></PieChart></ResponsiveContainer><div className="mr-donut-center"><b>{fmt(total)}</b><small>{totalLabel}</small></div></div><div className="mr-legend">{data.map(x => <div key={x.name}><span><i style={{background:x.color}} />{x.name}</span><b>{fmt(x.value)} <small>{percent(x.value,total).toFixed(1)}%</small></b></div>)}</div></div>;
+}
+
+export default function MrepReport({ fileName, sheets, activeSheetName }: Props) {
+  const baseSheet = sheets.find(s => s.name === activeSheetName) || sheets[0];
+  const criticalSheet = sheets.find(s => /critical/i.test(s.name)) || null;
+  const sourceSheet = baseSheet?.columns.some(c => /planned|completed/i.test(c)) ? baseSheet : sheets.find(s => !/critical/i.test(s.name) && s.columns.some(c => /planned|completed/i.test(c))) || baseSheet;
+  const rows = sourceSheet?.rows || [];
+  const columns = sourceSheet?.columns || [];
+  const f = useMemo(() => ({
+    employee: resolve(columns, [/^emp id$/, /employee id/, /staff id/]),
+    employeeName: resolve(columns, [/employee name/, /^employee$/, /staff name/, /representative/]),
+    team: resolve(columns, [/^team$/, /team name/, /sales team/]),
+    designation: resolve(columns, [/designation/, /job title/]),
+    town: resolve(columns, [/base town/, /base city/, /town/]),
+    zone: resolve(columns, [/^zone$/, /operating zone/, /region/]),
+    month: resolve(columns, [/^month$/, /month name/, /report month/, /period/]),
+    cp: resolve(columns, [/^total cp$/, /total contact points/, /^cp count$/, /contact points$/]),
+    ot: resolve(columns, [/on time cp/, /on time contact/]),
+    ol: resolve(columns, [/on location cp/, /on site cp/, /on location contact/]),
+    plan: resolve(columns, [/planned calls/, /^call plan$/, /planned call volume/]),
+    done: resolve(columns, [/completed calls/, /^calls completed$/, /total completed calls/]),
+    pdc: resolve(columns, [/planned.*completed/, /completed.*planned/, /planned done calls/]),
+    olcall: resolve(columns, [/on location call/, /on site calls/]),
+    flag: resolve(columns, [/flagged|consistency flag|data quality flag/]),
+    lastCp: resolve(columns, [/last contact point/, /last cp/, /latest contact point/])
+  }), [columns]);
+  const criticalColumns = criticalSheet?.columns || [];
+  const cf = useMemo(() => ({
+    date: resolve(criticalColumns, [/^date$/, /contact date/, /visit date/]),
+    team: resolve(criticalColumns, [/^team$/, /team name/]),
+    zone: resolve(criticalColumns, [/^zone$/, /region/]),
+    employee: resolve(criticalColumns, [/employee name/, /^employee$/, /staff name/]),
+    status: resolve(criticalColumns, [/cp status/, /critical status/, /^status$/]),
+    location: resolve(criticalColumns, [/location status/, /local out/, /^location$/, /on off/]),
+    cp: resolve(criticalColumns, [/contact point/, /^cp name$/])
+  }), [criticalColumns]);
+
+  const [month, setMonth] = useState("ALL");
+  const [team, setTeam] = useState("ALL");
+  const [zone, setZone] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [explorerMode, setExplorerMode] = useState<"teams"|"zones"|"employees">("teams");
+  const [page, setPage] = useState(0);
+  const monthOptions = useMemo(() => [...new Set(rows.map(r => monthName(r[f.month])).filter(Boolean))], [rows, f.month]);
+  const teams = useMemo(() => [...new Set(rows.map(r => clean(r[f.team])).filter(Boolean))].sort(), [rows, f.team]);
+  const zones = useMemo(() => [...new Set(rows.map(r => clean(r[f.zone])).filter(Boolean))].sort(), [rows, f.zone]);
+  const filtered = useMemo(() => rows.filter(r =>
+    (month === "ALL" || monthName(r[f.month]) === month) &&
+    (team === "ALL" || clean(r[f.team]) === team) &&
+    (zone === "ALL" || clean(r[f.zone]) === zone) &&
+    (!search || columns.some(c => clean(r[c]).toLowerCase().includes(search.toLowerCase())))
+  ), [rows, month, team, zone, search, f, columns]);
+  const all = aggregate(filtered, f);
+  const monthly = useMemo(() => {
+    const map = new Map<string, RowData[]>();
+    filtered.forEach(r => { const k = monthName(r[f.month]) || "—"; map.set(k, [...(map.get(k)||[]), r]); });
+    const order = ["JUL","AUG","SEP","OCT","NOV","DEC","JAN","FEB","MAR","APR","MAY","JUN"];
+    return [...map].map(([period, rs]) => { const a=aggregate(rs,f); return {period, ...a, attainment:percent(a.done,a.plan), fulfillment:percent(a.pdc,a.plan), onTime:percent(a.ot,a.cp), onLocation:percent(a.ol,a.cp)}; }).sort((a,b)=>order.indexOf(a.period)-order.indexOf(b.period));
+  }, [filtered,f]);
+  const byTeam = useMemo(() => {
+    const map = new Map<string, RowData[]>();
+    filtered.forEach(r => { const k=clean(r[f.team])||"Unassigned"; map.set(k,[...(map.get(k)||[]),r]); });
+    return [...map].map(([name,rs])=>{const a=aggregate(rs,f);return {name,...a,attainment:percent(a.done,a.plan),fulfillment:percent(a.pdc,a.plan),onTime:percent(a.ot,a.cp),onLocation:percent(a.ol,a.cp)}}).sort((a,b)=>b.done-a.done);
+  },[filtered,f]);
+  const byZone = useMemo(() => {
+    const map = new Map<string, RowData[]>();
+    filtered.forEach(r => { const k=clean(r[f.zone])||"Unassigned"; map.set(k,[...(map.get(k)||[]),r]); });
+    return [...map].map(([name,rs])=>{const a=aggregate(rs,f);return {name,...a,attainment:percent(a.done,a.plan),fulfillment:percent(a.pdc,a.plan),onTime:percent(a.ot,a.cp),onLocation:percent(a.ol,a.cp)}}).sort((a,b)=>b.done-a.done);
+  },[filtered,f]);
+  const topTeam = byTeam[0];
+  const peakMonth = [...monthly].sort((a,b)=>b.done-a.done)[0];
+  const criticalRows = (criticalSheet?.rows || []).filter(r =>
+    (!team || team==="ALL" || !cf.team || clean(r[cf.team])===team) &&
+    (!zone || zone==="ALL" || !cf.zone || clean(r[cf.zone])===zone) &&
+    (!month || month==="ALL" || !cf.date || monthName(r[cf.date])===month)
+  );
+  const criticalLocation = cf.location ? [
+    {name:"On location",value:criticalRows.filter(r=>/^(on|local|yes|true|1)$/i.test(clean(r[cf.location]))).length,color:C.teal},
+    {name:"Off location",value:criticalRows.filter(r=>/^(off|outstation|no|false|0)$/i.test(clean(r[cf.location]))).length,color:C.orange}
+  ].filter(x=>x.value>0) : [];
+  const criticalDaily = useMemo(() => {
+    if (!cf.date || !cf.location) return [];
+    const map=new Map<string,{day:string;on:number;off:number}>();
+    criticalRows.forEach(r=>{const day=clean(r[cf.date]);if(!day)return;const x=map.get(day)||{day:shortDate(day),on:0,off:0};if(/^(on|local|yes|true|1)$/i.test(clean(r[cf.location])))x.on++;else x.off++;map.set(day,x)});
+    return [...map.values()].sort((a,b)=>a.day.localeCompare(b.day));
+  },[criticalRows,cf.date,cf.location]);
+  const completeness = filtered.length && columns.length ? 100*(1-filtered.reduce((a,r)=>a+columns.filter(c=>!clean(r[c])).length,0)/(filtered.length*columns.length)) : 0;
+  const flagged = f.flag ? filtered.filter(r=>!!clean(r[f.flag]) && !/^(0|false|no|ok)$/i.test(clean(r[f.flag]))).length : 0;
+  const lastCpRows = f.lastCp ? [...filtered].filter(r=>clean(r[f.lastCp])).slice(0,12) : [];
+  const explorerRows = explorerMode==="teams" ? byTeam : explorerMode==="zones" ? byZone : filtered.filter(r=>clean(r[f.employeeName])).map(r=>({name:clean(r[f.employeeName]),team:clean(r[f.team]),zone:clean(r[f.zone]),done:number(r[f.done]),plan:number(r[f.plan]),attainment:percent(number(r[f.done]),number(r[f.plan])),onTime:0,onLocation:0}));
+  const criticalTeam = useMemo(() => {
+    if (!cf.team) return [];
+    const map=new Map<string,{name:string;value:number;on:number;off:number}>();
+    criticalRows.forEach(r=>{const name=clean(r[cf.team])||"Unassigned";const x=map.get(name)||{name,value:0,on:0,off:0};x.value++;if(/^(on|local|yes|true|1)$/i.test(clean(r[cf.location])))x.on++;else x.off++;map.set(name,x)});
+    return [...map.values()].sort((a,b)=>b.value-a.value).slice(0,12);
+  },[criticalRows,cf.team,cf.location]);
+  const noMrep = !f.team || !f.zone || !f.month || !f.plan || !f.done;
+  const tooltip = {border:"1px solid #e1e8f0",borderRadius:10,boxShadow:"0 8px 24px #10263e18",fontSize:12};
+  const downloadCSV = () => {
+    const csv=[columns,...filtered.map(r=>columns.map(c=>clean(r[c])))].map(line=>line.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="mrep-filtered-data.csv";a.click();URL.revokeObjectURL(url);
+  };
+  if (noMrep) return null;
+
+  return <main className="mr-report">
+    <div className="mr-intro"><div><span className="mr-eyebrow">FIELD OPERATIONS / PERFORMANCE</span><h1>Field performance</h1><p>{fileName.replace(/\.[^.]+$/,"")} · {fmt(filtered.length)} employee-month records</p></div><button className="mr-export" onClick={downloadCSV}><Download size={15}/> Export CSV</button></div>
+    <section className="mr-filters"><label>Month<select value={month} onChange={e=>{setMonth(e.target.value);setPage(0)}}><option value="ALL">All months</option>{monthOptions.map(x=><option key={x}>{x}</option>)}</select></label><label>Team<select value={team} onChange={e=>{setTeam(e.target.value);setPage(0)}}><option value="ALL">All teams</option>{teams.map(x=><option key={x}>{x}</option>)}</select></label><label>Zone<select value={zone} onChange={e=>{setZone(e.target.value);setPage(0)}}><option value="ALL">All zones</option>{zones.map(x=><option key={x}>{x}</option>)}</select></label><button onClick={()=>{setMonth("ALL");setTeam("ALL");setZone("ALL");setSearch("");}}>Reset</button></section>
+
+    <section className="mr-kpis">
+      <article className="mr-kpi-primary"><span>Completed calls</span><b>{fmt(all.done)}</b><small>{fmt(all.plan)} planned calls</small><i>{monthly.map(x=>x.done).join(" · ")}</i></article>
+      <article><span>Call attainment</span><b>{percent(all.done,all.plan).toFixed(1)}%</b><small>Completed vs. planned</small><i>{percent(all.done,all.plan).toFixed(1)}% <em>overall</em></i></article>
+      <article><span>On-Time CP</span><b>{percent(all.ot,all.cp).toFixed(1)}%</b><small>{fmt(all.ot)} of {fmt(all.cp)}</small><i>{fmt(all.ot)} CPs on time</i></article>
+      <article><span>On Location CP</span><b>{percent(all.ol,all.cp).toFixed(1)}%</b><small>{fmt(all.ol)} of {fmt(all.cp)}</small><i>{fmt(all.ol)} on location</i></article>
+    </section>
+
+    <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">MONTHLY PERFORMANCE</span><h2>How volume and quality moved</h2><p>Highlights, contact-point trends and a month-by-month scorecard for the current filter.</p></div>
+      <div className="mr-highlights">{[
+        ["Peak completions",peakMonth?peakMonth.period+" · "+fmt(peakMonth.done):"—","Highest completed-call month",C.teal],
+        ["Call attainment",percent(all.done,all.plan).toFixed(1)+"%","Completed calls against planned volume",C.blue],
+        ["Plan fulfillment",percent(all.pdc,all.plan).toFixed(1)+"%","Planned calls actually completed",C.orange],
+        ["Top team",topTeam?topTeam.name:"—",topTeam?fmt(topTeam.done)+" completed calls":"No team data",C.tealDark]
+      ].map(x=><article className="mr-highlight" style={{"--mr-accent":x[3]} as React.CSSProperties} key={x[0]}><span>{x[0]}</span><b>{x[1]}</b><small>{x[2]}</small></article>)}</div>
+      <div className="mr-chart-pair">
+        <Panel title="Call volume" subtitle="Planned and completed calls by month"><div className="mr-chart"><ResponsiveContainer width="100%" height={280}><ComposedChart data={monthly} margin={{top:15,right:12,left:0,bottom:4}}><CartesianGrid stroke="#eaf0f5" vertical={false}/><XAxis dataKey="period" tick={{fontSize:11,fill:C.muted}} axisLine={false} tickLine={false}/><YAxis tick={{fontSize:10,fill:C.muted}} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip}/><Bar dataKey="plan" name="Planned" fill={C.ice} radius={[5,5,0,0]} maxBarSize={28}/><Bar dataKey="done" name="Completed" fill={C.teal} radius={[5,5,0,0]} maxBarSize={28}/></ComposedChart></ResponsiveContainer></div></Panel>
+        <Panel title="Call mix" subtitle="Planned completions and unplanned calls"><Donut data={[{name:"Planned completed",value:all.pdc,color:C.teal},{name:"Unplanned completed",value:Math.max(0,all.done-all.pdc),color:C.orange}]} totalLabel="completed"/></Panel>
+      </div>
+      <div className="mr-chart-pair">
+        <Panel title="Call attainment & plan fulfillment" subtitle="Rates across the selected months"><div className="mr-chart"><ResponsiveContainer width="100%" height={245}><LineChart data={monthly} margin={{top:15,right:15,left:0,bottom:4}}><CartesianGrid stroke="#eaf0f5" vertical={false}/><XAxis dataKey="period" tick={{fontSize:11,fill:C.muted}} axisLine={false} tickLine={false}/><YAxis domain={[0,100]} tickFormatter={v=>v+"%"} tick={{fontSize:10,fill:C.muted}} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip} formatter={(v:number)=>v.toFixed(1)+"%"}/><Line dataKey="attainment" name="Call attainment" stroke={C.blue} strokeWidth={2.5} dot={{r:4}}/><Line dataKey="fulfillment" name="Plan fulfillment" stroke={C.teal} strokeWidth={2.5} dot={{r:4}}/></LineChart></ResponsiveContainer></div></Panel>
+        <Panel title="Contact-point quality" subtitle="Rates across the selected months"><div className="mr-chart"><ResponsiveContainer width="100%" height={245}><LineChart data={monthly} margin={{top:15,right:15,left:0,bottom:4}}><CartesianGrid stroke="#eaf0f5" vertical={false}/><XAxis dataKey="period" tick={{fontSize:11,fill:C.muted}} axisLine={false} tickLine={false}/><YAxis domain={[0,100]} tickFormatter={v=>v+"%"} tick={{fontSize:10,fill:C.muted}} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip} formatter={(v:number)=>v.toFixed(1)+"%"}/><Line dataKey="onTime" name="On-Time CP" stroke={C.blue} strokeWidth={2.5} dot={{r:4}}/><Line dataKey="onLocation" name="On Location CP" stroke={C.orange} strokeWidth={2.5} dot={{r:4}}/></LineChart></ResponsiveContainer></div></Panel>
+      </div>
+      <Panel title="Monthly scorecard" subtitle="Counts and rates computed from summed records"><div className="mr-table-wrap"><table className="mr-table mr-month-table"><thead><tr><th>Month</th><th>Employees</th><th>Planned</th><th>Completed</th><th>Plan done</th><th>Attainment</th><th>Fulfillment</th><th>On-Time CP</th><th>On Location CP</th></tr></thead><tbody>{monthly.map(x=><tr key={x.period} onClick={()=>setMonth(x.period)}><td><button className="mr-link">{x.period}</button></td><td>{fmt(x.employees)}</td><td>{fmt(x.plan)}</td><td>{fmt(x.done)}</td><td>{fmt(x.pdc)}</td><td>{percent(x.done,x.plan).toFixed(1)}%</td><td>{percent(x.pdc,x.plan).toFixed(1)}%</td><td>{percent(x.ot,x.cp).toFixed(1)}%</td><td>{percent(x.ol,x.cp).toFixed(1)}%</td></tr>)}</tbody></table></div><div className="mr-note">Call attainment includes unplanned calls. Plan fulfillment counts only planned calls completed. Click a month in the table to filter the dashboard.</div></Panel>
+    </section>
+
+    <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">TEAM PERFORMANCE</span><h2>All teams, ranked by completed calls</h2><p>Compare volume, attainment and quality. Select a team name to filter every section.</p></div>
+      <Panel title="Team league table" subtitle="Attainment = completed calls ÷ planned calls. Plan fulfillment = planned calls completed ÷ planned calls."><div className="mr-table-wrap"><table className="mr-table"><thead><tr><th>Team</th><th>Employees</th><th>Planned</th><th>Completed</th><th>Attainment</th><th>Plan fulfillment</th><th>On-Time CP</th><th>On Location CP</th></tr></thead><tbody>{byTeam.map((x,i)=><tr key={x.name} className={i===0?"mr-top-row":""}><td><button className="mr-link" onClick={()=>setTeam(x.name)}>{x.name}</button></td><td>{fmt(x.employees)}</td><td>{fmt(x.plan)}</td><td>{fmt(x.done)}</td><td><span className={"mr-pill "+(x.attainment>=100?"good":"")}>{x.attainment.toFixed(1)}%</span></td><td>{x.fulfillment.toFixed(1)}%</td><td>{x.onTime.toFixed(1)}%</td><td>{x.onLocation.toFixed(1)}%</td></tr>)}</tbody></table></div><div className="mr-note">Select a team to filter all sections. Reset the Team filter to restore all teams.</div></Panel>
+    </section>
+
+    <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">ZONES & DATA QUALITY</span><h2>Zone performance & record checks</h2><p>Operating-zone results alongside the source-data consistency summary for the current filter.</p></div>
+      <div className="mr-zone-grid"><Panel title="Zone performance" subtitle="Counts and quality rates by operating zone"><div className="mr-table-wrap"><table className="mr-table mr-zone-table"><thead><tr><th>Zone</th><th>Employees</th><th>Planned</th><th>Completed</th><th>Attainment</th><th>Plan fulfillment</th><th>On-Time CP</th><th>On Location CP</th></tr></thead><tbody>{byZone.map(x=><tr key={x.name}><td><button className="mr-link" onClick={()=>setZone(x.name)}>{x.name}</button></td><td>{fmt(x.employees)}</td><td>{fmt(x.plan)}</td><td>{fmt(x.done)}</td><td>{x.attainment.toFixed(1)}%</td><td>{x.fulfillment.toFixed(1)}%</td><td>{x.onTime.toFixed(1)}%</td><td>{x.onLocation.toFixed(1)}%</td></tr>)}</tbody></table></div></Panel>
+        <Panel title="Record consistency" subtitle="Source-data completeness and quality"><div className="mr-quality"><b>{completeness.toFixed(1)}%</b><span>field completeness</span><div className="mr-rail"><i style={{width:completeness+"%"}}/></div><div className="mr-quality-row"><span>Records in view</span><b>{fmt(filtered.length)}</b></div><div className="mr-quality-row"><span>Blank cells</span><b>{fmt(filtered.reduce((a,r)=>a+columns.filter(c=>!clean(r[c])).length,0))}</b></div><div className="mr-quality-row"><span>Flagged records</span><b>{f.flag?fmt(flagged):"Not supplied"}</b></div><p>Missing values are shown as blanks. Record checks are only reported when a corresponding flag exists in the workbook.</p></div></Panel></div>
+    </section>
+
+    {criticalSheet && <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">CRITICAL CP · {month==="ALL"?"ALL MONTHS":month}</span><h2>Critical contact points: where attention is concentrated</h2><p>This section follows the Team and Zone filters. Use the month filter to focus the critical contact-point review.</p></div>
+      <div className="mr-chart-pair"><Panel title="Critical CP by day" subtitle="On Location and Off Location"><div className="mr-chart"><ResponsiveContainer width="100%" height={255}><BarChart data={criticalDaily} margin={{top:10,right:12,left:0,bottom:4}}><CartesianGrid stroke="#eaf0f5" vertical={false}/><XAxis dataKey="day" tick={{fontSize:9,fill:C.muted}} axisLine={false} tickLine={false}/><YAxis tick={{fontSize:10,fill:C.muted}} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip}/><Bar dataKey="on" name="On Location" stackId="a" fill={C.teal}/><Bar dataKey="off" name="Off Location" stackId="a" fill={C.orange} radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div></Panel>
+        <Panel title="Location status" subtitle="Share of critical CP marked on location"><Donut data={criticalLocation} totalLabel="critical CP"/></Panel></div>
+      <Panel title="Critical CP by team" subtitle="Volume and location mix by team"><div className="mr-table-wrap"><table className="mr-table"><thead><tr><th>Team</th><th>Critical CP</th><th>On Location</th><th>Off Location</th><th>On-location share</th></tr></thead><tbody>{criticalTeam.map(x=><tr key={x.name}><td><button className="mr-link" onClick={()=>setTeam(x.name)}>{x.name}</button></td><td>{fmt(x.value)}</td><td>{fmt(x.on)}</td><td>{fmt(x.off)}</td><td>{percent(x.on,x.value).toFixed(1)}%</td></tr>)}</tbody></table></div></Panel>
+      <Panel title="Critical CP records" subtitle="Source rows for the selected team, zone and month"><div className="mr-table-wrap"><table className="mr-table"><thead><tr>{criticalColumns.slice(0,13).map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{criticalRows.slice(0,40).map((r,i)=><tr key={i}>{criticalColumns.slice(0,13).map(c=><td key={c}>{clean(r[c])||"—"}</td>)}</tr>)}</tbody></table></div><div className="mr-note">Showing {Math.min(40,criticalRows.length)} of {fmt(criticalRows.length)} matching critical contact-point records.</div></Panel>
+    </section>}
+
+    <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">PERFORMANCE EXPLORER</span><h2>Search every team, zone or employee</h2><p>Sort the filtered results, page through employees and export the current table to CSV.</p></div>
+      <Panel title="Performance detail" subtitle="Ranked operational performance"><div className="mr-explorer-head"><div className="mr-tabs"><button className={explorerMode==="teams"?"active":""} onClick={()=>{setExplorerMode("teams");setPage(0)}}>Teams</button><button className={explorerMode==="zones"?"active":""} onClick={()=>{setExplorerMode("zones");setPage(0)}}>Zones</button><button className={explorerMode==="employees"?"active":""} onClick={()=>{setExplorerMode("employees");setPage(0)}}>Employees</button></div><label className="mr-search"><Search size={14}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}} placeholder="Search team, zone or employee"/></label></div>
+        <div className="mr-table-wrap"><table className="mr-table"><thead><tr><th>Name</th><th>Team / Zone</th><th>Planned</th><th>Completed</th><th>Attainment</th><th>Plan fulfillment</th><th>On-Time CP</th><th>On Location CP</th></tr></thead><tbody>{explorerRows.slice(page*10,page*10+10).map((x:any,i:number)=><tr key={x.name+i}><td>{x.name}</td><td>{x.team||x.zone||"—"}</td><td>{fmt(x.plan)}</td><td>{fmt(x.done)}</td><td>{percent(x.done,x.plan).toFixed(1)}%</td><td>{percent(x.pdc||0,x.plan).toFixed(1)}%</td><td>{fmt(x.onTime||0)}%</td><td>{fmt(x.onLocation||0)}%</td></tr>)}</tbody></table></div>
+        <div className="mr-pager"><span>{fmt(explorerRows.length)} results · Page {page+1} of {Math.max(1,Math.ceil(explorerRows.length/10))}</span><div><button disabled={page===0} onClick={()=>setPage(p=>Math.max(0,p-1))}>Previous</button><button disabled={page+1>=Math.ceil(explorerRows.length/10)} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>
+      </Panel>
+    </section>
+    {f.lastCp && <section className="mr-block"><Panel title="Last contact point" subtitle="Latest contact-point field values in the selected records"><div className="mr-table-wrap"><table className="mr-table"><thead><tr>{[f.employeeName,f.team,f.zone,f.lastCp].filter(Boolean).map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{lastCpRows.map((r,i)=><tr key={i}>{[f.employeeName,f.team,f.zone,f.lastCp].filter(Boolean).map(c=><td key={c}>{clean(r[c])}</td>)}</tr>)}</tbody></table></div></Panel></section>}
+    <details className="mr-definitions"><summary>Metric definitions & data checks</summary><p>Source: {sourceSheet?.name}. Call attainment is completed calls divided by planned calls. Plan fulfillment counts planned calls completed divided by planned calls. Contact-point rates use total contact points as the denominator. This report only calculates metrics supported by the uploaded workbook.</p></details>
+  </main>;
+}
