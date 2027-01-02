@@ -15,8 +15,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .topbar-inner{width:min(1240px,94%);height:100%;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:18px}
 .brand{display:flex;align-items:center;gap:11px}
 .brand-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:#1b4058;color:#8ce0d4}
-.brand strong{display:block;font-size:15px;letter-spacing:.01em}
-.brand small{display:block;margin-top:3px;color:#b9c9d8;font-size:10px}
+.brand strong{display:block;font-size:20px;letter-spacing:1px}
+.brand small{display:block;margin-top:0;margin-left:8px;padding-left:20px;border-left:1px solid #52657a;color:#c7d5e7;font-size:13px}
+.mrep-mark{width:34px;height:34px;flex:none;border-radius:10px}
 .topbar-actions{display:flex;align-items:center;gap:9px}
 .button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:9px;padding:9px 13px;font-size:11px;font-weight:700;white-space:nowrap}
 .button:hover:not(:disabled){transform:translateY(-1px)}
@@ -228,3 +229,42 @@ tbody tr:hover{background:#f1f8f7}
 @media(max-width:1050px){.mr-kpis,.mr-highlights{grid-template-columns:repeat(2,minmax(0,1fr))}.mr-chart-pair,.mr-zone-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.mr-report{padding-top:20px}.mr-intro{align-items:flex-start;flex-direction:column}.mr-filters{gap:6px}.mr-filters label{flex:1;min-width:29%;display:grid;gap:5px}.mr-filters select{min-width:0;width:100%;padding:8px 6px}.mr-filters button{margin-left:0}.mr-kpis{gap:8px}.mr-kpis article{min-height:110px;padding:14px}.mr-kpis article>b{font-size:25px}.mr-highlights{gap:8px}.mr-highlight{padding:14px 13px 13px 17px}.mr-highlight b{font-size:18px}.mr-block-head h2{font-size:21px}.mr-panel{padding:15px}.mr-donut-layout{gap:5px}.mr-donut{min-width:125px}.mr-legend{min-width:110px}.mr-table th,.mr-table td{padding:9px 9px}.mr-explorer-head{align-items:flex-start;flex-direction:column}.mr-search{width:100%}.mr-pager{align-items:flex-start;flex-direction:column}}
 @media(max-width:390px){.mr-kpis,.mr-highlights{grid-template-columns:1fr 1fr}.mr-donut-layout{flex-direction:column}.mr-donut{width:100%}.mr-legend{width:100%}}
+
+/* Exact M-REP reference chart and card proportions */
+.mr-report{font:14px Arial,sans-serif}
+.mr-intro{margin-top:1px;margin-bottom:21px}
+.mr-intro h1{font-size:clamp(27px,3vw,35px);letter-spacing:-1.2px}
+.mr-kpis{gap:15px;margin-bottom:25px}
+.mr-kpis article{min-height:132px;padding:22px;border-radius:17px}
+.mr-kpis article>span{font-size:13px}
+.mr-kpis article>b{margin:17px 0 4px;font-size:clamp(28px,2.5vw,38px)}
+.mr-kpis article>small{font-size:11px}
+.mr-spark{position:absolute;right:6%;top:16px;width:29%;max-width:104px;height:34px;overflow:visible}
+.mr-reference-chart{width:100%;height:auto;display:block;margin-top:11px;overflow:visible}
+.mr-panel{padding:22px;border-radius:17px}
+.mr-panel-head h3{font-size:18px}
+.mr-panel-head p{font-size:12px}
+.mr-chart-pair{grid-template-columns:1.62fr 1fr;gap:15px;margin-bottom:15px}
+.mr-donut-layout{min-height:220px;justify-content:space-evenly;gap:17px}
+.mr-donut{width:46%;max-width:178px;min-width:145px}
+.mr-ring{width:100%;aspect-ratio:1;display:grid;place-items:center;border-radius:50%}
+.mr-ring-inner{width:68%;height:68%;border-radius:50%;background:#fff;display:grid;align-content:center;text-align:center}
+.mr-ring-inner b{font-size:clamp(22px,2.1vw,31px);letter-spacing:-.5px;color:#152c46}
+.mr-ring-inner small{font-size:11px;line-height:1.2;color:#62758a}
+.mr-team-highlights{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}
+.mr-critical-highlights{margin-bottom:14px}
+.mr-table th{padding:12px 18px;font-size:11px}
+.mr-table td{padding:12px 18px;font-size:11px}
+.mr-month-table td,.mr-month-table th{padding:12px 7px;font-size:11px}
+.mr-month-table th{font-size:9.3px;letter-spacing:0}
+.mr-link{font-size:11px}
+.mr-block{margin-top:34px}
+.mr-block-head{margin-bottom:14px}
+.mr-block-head h2{font-size:24px;letter-spacing:-.7px}
+.mr-block-head p{font-size:13px}
+.mr-highlight{padding:19px 20px 18px 24px;border-radius:17px}
+.mr-highlight span{font-size:11.5px}
+.mr-highlight b{font-size:27px;margin:10px 0 5px}
+.mr-highlight small{font-size:12px}
+@media(max-width:1050px){.mr-team-highlights{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.brand small{display:none}.mr-team-highlights{grid-template-columns:1fr}.mr-spark{display:none}.mr-reference-chart{min-width:540px}.mr-chart{overflow-x:auto}}
