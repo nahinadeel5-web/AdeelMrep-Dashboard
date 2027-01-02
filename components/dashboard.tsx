@@ -215,6 +215,8 @@ export default function Dashboard(){
  const totalCpCol=findField(["total cp","total contact points","contact points total"],true);
  const onLocationCallCol=findField(["on location call","on-location call","on location calls"],true);
  const criticalRows=useMemo(()=>{if(!criticalCol)return [];return filtered.filter(r=>{const raw=r[criticalCol];if(isNum(raw))return raw>0;const value=clean(raw).toLowerCase();return /^(yes|y|true|critical|flagged|1|on)$/.test(value)})},[filtered,criticalCol]);
+ const criticalIsNumeric=Boolean(criticalCol&&numericCols.includes(criticalCol));
+ const criticalTotal=criticalCol?(criticalIsNumeric?filtered.reduce((n,r)=>n+Math.max(0,numericValue(r,criticalCol)),0):criticalRows.length):0;
  const monthlyScorecard=useMemo(()=>{
   if(!dateCol)return [];
   const m=new Map<string,{month:string;planned:number;completed:number;plannedCompleted:number;records:number;critical:number;onTime:number;onLocation:number;totalCp:number;onLocationCalls:number}>();
@@ -225,9 +227,9 @@ export default function Dashboard(){
  const dailyCritical=useMemo(()=>{
   if(!dateCol||!criticalRows.length)return [];
   const m=new Map<string,{day:string;on:number;off:number}>();
-  criticalRows.forEach(r=>{const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)return;const x=m.get(d)||{day:d,on:0,off:0};const loc=(locationCol?clean(r[locationCol]):"").toLowerCase();if(/off/.test(loc))x.off++;else x.on++;m.set(d,x)});
+  criticalRows.forEach(r=>{const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)return;const x=m.get(d)||{day:d,on:0,off:0};const loc=(locationCol?clean(r[locationCol]):"").toLowerCase(),qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;if(/off/.test(loc))x.off+=qty;else x.on+=qty;m.set(d,x)});
   return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(-31);
- },[dateCol,criticalRows,locationCol]);
+ },[dateCol,criticalRows,locationCol,criticalIsNumeric,criticalCol]);
  const teamScorecard=useMemo(()=>{
   if(!teamCol)return [];
   const m=new Map<string,{team:string;records:number;planned:number;completed:number;plannedCompleted:number;critical:number}>();
@@ -240,7 +242,7 @@ export default function Dashboard(){
   filtered.forEach(r=>{const name=clean(r[zoneCol])||"Unassigned";const x=m.get(name)||{zone:name,records:0,planned:0,completed:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);m.set(name,x)});
   return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
  },[filtered,zoneCol,plannedCol,completedCol]);
- const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=clean(r[locationCol])||"Unspecified";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol]);
+ const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=clean(r[locationCol])||"Unspecified",qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;m.set(k,(m.get(k)||0)+qty)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol,criticalIsNumeric,criticalCol]);
  const callTotal=completedCol?filtered.reduce((n,r)=>n+numericValue(r,completedCol),0):0;
  const plannedTotal=plannedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCol),0):0;
  const plannedCompletedTotal=plannedCompletedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCompletedCol),0):0;
@@ -323,7 +325,7 @@ export default function Dashboard(){
    {filtered.length>0&&cpCol?<div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-xs"><thead><tr><th>Date</th><th>Employee</th><th>Team</th><th>Zone</th><th>Contact point</th><th>Location</th></tr></thead><tbody>{filtered.slice(0,100).map((r,i)=><tr key={i}><td>{dateCol?clean(r[dateCol]):"—"}</td><td>{employeeCol?clean(r[employeeCol]):"—"}</td><td>{teamCol?clean(r[teamCol]):"—"}</td><td>{zoneCol?clean(r[zoneCol]):"—"}</td><td>{cpCol?clean(r[cpCol]):"—"}</td><td>{locationCol?clean(r[locationCol]):"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">No contact-point field was detected in this workbook.</p>}
   </Panel>
   <div className="mb-1"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0ca995]">Critical contact points</p><h2 className="mt-1 text-xl font-bold text-[#152c46]">Where attention is concentrated</h2></div>
-  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Critical CP records" value={criticalCol?fmt(criticalRows.length):"Not available"} note={criticalCol?"Rows explicitly marked critical":"No explicit critical flag/count field detected"} icon={<Activity size={17}/>} /><Metric label="On-location CP" value={locationCol?fmt(locationMix.filter(x=>/on location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked on-location":"Location field not detected"} icon={<CheckCircle2 size={17}/>} /><Metric label="Off-location CP" value={locationCol?fmt(locationMix.filter(x=>/off location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked off-location":"Location field not detected"} icon={<Users size={17}/>} /><Metric label="Critical share" value={criticalCol?fmt(criticalRows.length/Math.max(1,filtered.length)*100)+"%":"Not available"} note="Share of filtered records identified as critical" icon={<BarChart3 size={17}/>} /></div>
+  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Critical CP records" value={criticalCol?fmt(criticalTotal):"Not available"} note={criticalCol?(criticalIsNumeric?"Sum of the critical CP count field":"Rows explicitly marked critical"):"No explicit critical flag/count field detected"} icon={<Activity size={17}/>} /><Metric label="On-location CP" value={locationCol?fmt(locationMix.filter(x=>/on location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked on-location":"Location field not detected"} icon={<CheckCircle2 size={17}/>} /><Metric label="Off-location CP" value={locationCol?fmt(locationMix.filter(x=>/off location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked off-location":"Location field not detected"} icon={<Users size={17}/>} /><Metric label="Critical share" value={criticalCol&&!criticalIsNumeric?fmt(criticalRows.length/Math.max(1,filtered.length)*100)+"%":"Not available"} note="Share of filtered records identified as critical" icon={<BarChart3 size={17}/>} /></div>
   <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
    <Panel title="Critical CP by day" subtitle="Stacked daily count by on-location and off-location">
     {dailyCritical.length>0?<ReferenceStackedBars data={dailyCritical}/>:<p className="py-8 text-xs text-[#62758a]">Critical records and a date field are required for this chart.</p>}
