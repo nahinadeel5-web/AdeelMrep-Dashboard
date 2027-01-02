@@ -264,7 +264,12 @@ export default function Dashboard() {
   const planColumn = numericColumns.find(column => /(planned|plan|target|scheduled|budget)/i.test(column)) || "";
   const actualColumn = numericColumns.find(column => /(completed|actual|achieved|done|delivered)/i.test(column) && column !== planColumn) || "";
   const criticalColumn = columns.find(column => /(critical|high risk|priority flag|is critical)/i.test(column)) || "";
-  const criticalRows = criticalColumn ? rows.filter(row => /^(yes|true|1|critical|high|urgent)$/i.test(clean(row[criticalColumn]))) : [];
+  const criticalIsNumeric = numericColumns.includes(criticalColumn);
+  const criticalRows = criticalColumn ? rows.filter(row => criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) > 0 : /^(yes|true|1|critical|high|urgent)$/i.test(clean(row[criticalColumn]))) : [];
+  const cpColumn = columns.find(column => /(last contact point|contact point|contactpoint|cp name|cp id)/i.test(column)) || "";
+  const locationColumn = columns.find(column => /(location status|on off location|on location|off location|location type|local out)/i.test(column)) || "";
+  const employeeColumn = columns.find(column => /(employee|staff|representative|sales rep|agent|officer|person)/i.test(column)) || "";
+  const zoneColumn = columns.find(column => /(zone|region|territory|area|district)/i.test(column)) || "";
 
   const filteredRows = useMemo(() => rows.filter(row => {
     if (groupFilter && dimension && clean(row[dimension]) !== groupFilter) return false;
@@ -273,6 +278,11 @@ export default function Dashboard() {
     return true;
   }), [rows, columns, groupFilter, dimension, periodFilter, dateColumn, search]);
 
+  const filteredCriticalRows = criticalColumn ? filteredRows.filter(row => criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) > 0 : /^(yes|true|1|critical|high|urgent)$/i.test(clean(row[criticalColumn]))) : [];
+  const criticalTotal = criticalIsNumeric ? filteredCriticalRows.reduce((sum, row) => sum + (numeric(row[criticalColumn]) || 0), 0) : filteredCriticalRows.length;
+  const latestContactRows = cpColumn ? [...filteredRows].filter(row => clean(row[cpColumn])).sort((a, b) => (dateKey(b[dateColumn]) || "").localeCompare(dateKey(a[dateColumn]) || "")).slice(0, 15) : [];
+  const locationBreakdown = locationColumn ? [...filteredCriticalRows.reduce((map, row) => { const key = clean(row[locationColumn]) || "Unspecified"; map.set(key, (map.get(key) || 0) + (criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) : 1)); return map; }, new Map<string, number>())].map(([name, value]) => ({ name, value })) : [];
+  const criticalDaily = dateColumn && locationColumn ? [...filteredCriticalRows.reduce((map, row) => { const day = dateKey(row[dateColumn]); if (!day) return map; const entry = map.get(day) || { day, on: 0, off: 0 }; const amount = criticalIsNumeric ? (numeric(row[criticalColumn]) || 0) : 1; if (/on location|on site|onsite/i.test(clean(row[locationColumn]))) entry.on += amount; else if (/off location|off site|offsite/i.test(clean(row[locationColumn]))) entry.off += amount; map.set(day, entry); return map; }, new Map<string, {day:string;on:number;off:number}>())].sort((a,b)=>a.day.localeCompare(b.day)).slice(-21) : [];
   const measureValues = filteredRows.map(row => numeric(row[measure])).filter((value): value is number => value !== null);
   const total = measureValues.reduce((sum, value) => sum + value, 0);
   const average = measureValues.length ? total / measureValues.length : 0;
@@ -456,9 +466,20 @@ export default function Dashboard() {
           )}
 
           {criticalColumn && (
-            <Panel title="Critical records" subtitle={"Rows explicitly marked critical in " + criticalColumn}>
-              <div className="critical-summary"><strong>{format(criticalRows.length)}</strong><span>critical records in the unfiltered worksheet</span></div>
-              <div className="table-wrap"><table><thead><tr>{columns.slice(0, 8).map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{criticalRows.slice(0, 12).map((row, index) => <tr key={index}>{columns.slice(0, 8).map(column => <td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
+            <section className="chart-grid">
+              <Panel title="Critical records" subtitle={criticalIsNumeric ? "Sum of " + criticalColumn : "Rows explicitly marked critical in " + criticalColumn}>
+                <div className="critical-summary"><strong>{format(criticalTotal)}</strong><span>critical count in the current selection</span></div>
+                {criticalDaily.length > 0 ? <div className="chart-wrap"><ResponsiveContainer width="100%" height={230}><BarChart data={criticalDaily} margin={{top:8,right:8,left:0,bottom:4}}><CartesianGrid stroke="#e9eef3" vertical={false}/><XAxis dataKey="day" tick={tickStyle} axisLine={false} tickLine={false} minTickGap={18}/><YAxis tick={tickStyle} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltipStyle}/><Bar dataKey="on" name="On location" stackId="cp" fill="#0b8f83"/><Bar dataKey="off" name="Off location" stackId="cp" fill="#e39a50" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div> : <div className="empty-state">No date and on/off-location combination was detected for a daily chart.</div>}
+              </Panel>
+              <Panel title="Critical location breakdown" subtitle={locationColumn ? "Critical records grouped by " + locationColumn : "Location split appears when a location field is present"}>
+                {locationBreakdown.length > 0 ? <div className="legend-list location-list">{locationBreakdown.map((item,index)=><div key={item.name}><span><i style={{background:COLORS[index%COLORS.length]}}/>{item.name}</span><b>{format(item.value)}</b></div>)}</div> : <div className="empty-state">No location status field was detected.</div>}
+              </Panel>
+            </section>
+          )}
+
+          {cpColumn && (
+            <Panel title="Last contact point records" subtitle={"Latest contact-point entries from " + cpColumn}>
+              <div className="table-wrap"><table><thead><tr>{[dateColumn,employeeColumn,dimension,zoneColumn,cpColumn,locationColumn].filter((column,index,array): column is string => Boolean(column) && array.indexOf(column) === index).map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{latestContactRows.map((row,index)=><tr key={index}>{[dateColumn,employeeColumn,dimension,zoneColumn,cpColumn,locationColumn].filter((column,index,array): column is string => Boolean(column) && array.indexOf(column) === index).map(column=><td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
             </Panel>
           )}
 
