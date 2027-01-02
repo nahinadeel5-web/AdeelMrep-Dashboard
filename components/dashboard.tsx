@@ -63,7 +63,7 @@ export default function Dashboard(){
  const leaderboard=useMemo(()=>{if(!teamCol)return[];const m=new Map<string,{name:string;records:number;total:number;average:number}>();filtered.forEach(r=>{const k=clean(r[teamCol])||"Unassigned";const x=m.get(k)||{name:k,records:0,total:0,average:0};x.records++;if(measure&&isNum(r[measure]))x.total+=r[measure];m.set(k,x)});return [...m.values()].map(x=>({...x,average:x.records?x.total/x.records:0})).sort((a,b)=>b.total-a.total)},[filtered,teamCol,measure]);
  const requestedDimensions=useMemo(()=>{
   const prompt=norm(appliedBrief);
-  const broad=/\\b(all|every|everything|comprehensive|complete|full|detailed|many|more)\\b/.test(prompt);
+  const broad=/\b(all|every|everything|comprehensive|complete|full|detailed|many|more)\b/.test(prompt);
   const scored=dimensionCols.map((field,index)=>{
    const name=norm(field),words=prompt.split(" ").filter(Boolean);
    const score=words.reduce((n,w)=>n+(w.length>2&&(name.includes(w)||w.includes(name))?3:0),0)
