@@ -73,7 +73,7 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
     cp: resolve(columns, [/^total cp$/, /^cp$/, /total contact points/, /^cp count$/, /contact points$/]),
     ot: resolve(columns, [/on time cp/, /on time contact/, /^on time$/]),
     ol: resolve(columns, [/on location cp/, /on site cp/, /on location contact/, /^on location$/]),
-    plan: resolve(columns, [/planned calls/, /^call plan$/, /planned call volume/, /^planned$/, /plan calls/, /calls planned/]),
+    plan: resolve(columns, [/planned calls/, /^call plan$/, /planned call volume/, /^planned$/, /plan calls/, /calls planned/, /calls? plan$/]),
     done: resolve(columns, [/completed calls/, /^calls completed$/, /total completed calls/, /^completed$/, /calls done/]),
     pdc: resolve(columns, [/planned.*completed/, /completed.*planned/, /planned done calls/, /plan done/, /planned.*done/]),
     olcall: resolve(columns, [/on location call/, /on site calls/]),
