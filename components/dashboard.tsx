@@ -456,7 +456,7 @@ export default function Dashboard() {
           )}
 
           {criticalColumn && (
-            <Panel title="Critical records" subtitle="Rows explicitly marked critical in " + criticalColumn}>
+            <Panel title="Critical records" subtitle={"Rows explicitly marked critical in " + criticalColumn}>
               <div className="critical-summary"><strong>{format(criticalRows.length)}</strong><span>critical records in the unfiltered worksheet</span></div>
               <div className="table-wrap"><table><thead><tr>{columns.slice(0, 8).map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{criticalRows.slice(0, 12).map((row, index) => <tr key={index}>{columns.slice(0, 8).map(column => <td key={column}>{clean(row[column]) || "—"}</td>)}</tr>)}</tbody></table></div>
             </Panel>
