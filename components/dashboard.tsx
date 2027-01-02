@@ -355,15 +355,15 @@ export default function Dashboard(){
   <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
    <Panel title="Critical CP by day" subtitle="Stacked daily count by on-location and off-location">
     {dailyCritical.length>0?<ReferenceStackedBars data={dailyCritical}/>:<p className="py-8 text-xs text-[#62758a]">Critical records and a date field are required for this chart.</p>}
-   </Panel>)}
-  
+   </Panel>
    <Panel title="Location status" subtitle="Critical contact-point distribution">
     {locationMix.length>0?<div className="flex items-center justify-center gap-6 py-4"><div className="reference-donut" style={{background:"conic-gradient(#0ca995 "+onLocationShare+"%,#e79945 0)"}}><div className="reference-donut-inner"><b>{fmt(onLocationShare)}%</b><span>On Location</span></div></div><div className="space-y-3 text-xs">{locationMix.map((x,i)=><div key={x.name}><span className="flex items-center gap-2 text-[#62758a]"><i className="h-2 w-2 rounded-sm" style={{background:x.name==="On Location"?"#0ca995":"#e79945"}}/>{x.name}</span><b className="ml-4 mt-1 block text-lg text-[#152c46]">{fmt(x.value)}</b></div>)}</div></div>:<p className="py-8 text-xs text-[#62758a]">No on/off-location field was detected.</p>}
    </Panel>
   </div>
   <Panel title={teamCol?"Critical CP by team":"Critical CP by group"} subtitle={groupCol?"Critical records grouped by "+groupCol:"Group critical-point comparison"}>
    {teamScorecard.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead><tr><th>Team</th><th className="text-right">Critical CP</th><th className="text-right">Completed calls</th><th className="text-right">Attainment</th></tr></thead><tbody>{teamScorecard.map(x=><tr key={x.team}><td>{x.team}</td><td className="text-right">{fmt(x.critical)}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">Team data is not available.</p>}
-  </Panel>
+  </Panel>)}
+  
   
  </section>
 
