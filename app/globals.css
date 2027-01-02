@@ -117,7 +117,7 @@ tbody tr:hover{background:#f1f8f7}
 .critical-summary{display:flex;align-items:baseline;gap:9px;margin-bottom:15px}
 .critical-summary strong{font-size:27px;color:#0b8f83}
 .critical-summary span{font-size:10px;color:#718296}
-.result-count{color:#718296;font-size:10px}
+.result-count{color:#718296;font-size:10px}.explorer-actions{display:flex;align-items:center;gap:14px}
 .table-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;color:#718296;font-size:10px}
 .table-footer>div{display:flex;gap:7px}
 .table-footer .button{padding:7px 10px}
