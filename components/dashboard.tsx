@@ -210,6 +210,10 @@ export default function Dashboard(){
  const criticalCol=findField(["critical cp","critical contact","critical point","cp critical"]);
  const locationCol=findField(["location status","cp location","on off location","location type","on location","off location"]);
  const qualityCol=findField(["contact point quality","cp quality","quality score","record quality","data quality"],true);
+ const onTimeCol=findField(["on time cp","on-time cp","ontime cp","on time contact points"],true);
+ const onLocationCpCol=findField(["on location cp","on-location cp","on location contact points"],true);
+ const totalCpCol=findField(["total cp","total contact points","contact points total"],true);
+ const onLocationCallCol=findField(["on location call","on-location call","on location calls"],true);
  const criticalRows=useMemo(()=>{if(!criticalCol)return [];return filtered.filter(r=>{const raw=r[criticalCol];if(isNum(raw))return raw>0;const value=clean(raw).toLowerCase();return /^(yes|y|true|critical|flagged|1|on)$/.test(value)})},[filtered,criticalCol]);
  const monthlyScorecard=useMemo(()=>{
   if(!dateCol)return [];
@@ -217,6 +221,7 @@ export default function Dashboard(){
   filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const key=raw.length>=7?raw.slice(0,7):raw;const x=m.get(key)||{month:key,planned:0,completed:0,plannedCompleted:0,records:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(plannedCompletedCol)x.plannedCompleted+=numericValue(r,plannedCompletedCol);if(criticalCol){const v=r[criticalCol];x.critical+=isNum(v)?Math.max(0,v):(/^(yes|y|true|critical|flagged|1|on)$/i.test(clean(v))?1:0)}m.set(key,x)});
   return [...m.values()].sort((a,b)=>a.month.localeCompare(b.month)).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0,planFulfillment:x.planned?x.plannedCompleted/x.planned*100:0,unplannedCompleted:Math.max(0,x.completed-x.plannedCompleted)}));
  },[filtered,dateCol,plannedCol,completedCol,plannedCompletedCol,criticalCol]);
+ const monthlyQuality=useMemo(()=>{if(!dateCol||!totalCpCol||(!onTimeCol&&!onLocationCpCol))return [];const m=new Map<string,{month:string;onTime:number;onLocation:number;total:number}>();filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const month=raw.length>=7?raw.slice(0,7):raw;const x=m.get(month)||{month,onTime:0,onLocation:0,total:0};x.total+=numericValue(r,totalCpCol);if(onTimeCol)x.onTime+=numericValue(r,onTimeCol);if(onLocationCpCol)x.onLocation+=numericValue(r,onLocationCpCol);m.set(month,x)});return [...m.values()].sort((a,b)=>a.month.localeCompare(b.month)).map(x=>({...x,onTimeRate:x.total?x.onTime/x.total*100:0,onLocationRate:x.total?x.onLocation/x.total*100:0}))},[dateCol,totalCpCol,onTimeCol,onLocationCpCol,filtered]);
  const dailyCritical=useMemo(()=>{
   if(!dateCol||!criticalRows.length)return [];
   const m=new Map<string,{day:string;on:number;off:number}>();
@@ -242,6 +247,10 @@ export default function Dashboard(){
  const attainment=plannedTotal?callTotal/plannedTotal*100:0;
  const callMix=plannedCompletedCol&&completedCol?[{name:"Planned",value:plannedCompletedTotal},{name:"Unplanned",value:Math.max(0,callTotal-plannedCompletedTotal)}].filter(x=>x.value>0):[];
  const contactQuality=qualityCol?filtered.reduce((n,r)=>n+numericValue(r,qualityCol),0)/Math.max(1,filtered.filter(r=>isNum(r[qualityCol])).length):0;
+ const totalCp=totalCpCol?filtered.reduce((n,r)=>n+numericValue(r,totalCpCol),0):0;
+ const onTimeRate=onTimeCol&&totalCp?filtered.reduce((n,r)=>n+numericValue(r,onTimeCol),0)/totalCp*100:0;
+ const onLocationCpRate=onLocationCpCol&&totalCp?filtered.reduce((n,r)=>n+numericValue(r,onLocationCpCol),0)/totalCp*100:0;
+ const onLocationCallRate=onLocationCallCol&&callTotal?filtered.reduce((n,r)=>n+numericValue(r,onLocationCallCol),0)/callTotal*100:0;
  const lastContactCounts=useMemo(()=>{if(!cpCol)return[];const m=new Map<string,number>();filtered.forEach(r=>{const k=clean(r[cpCol])||"Unspecified";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,8)},[filtered,cpCol]);
 
  const table=filtered.slice(page*25,(page+1)*25);
@@ -276,8 +285,8 @@ export default function Dashboard(){
   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
    <Metric label={completedCol||"Completed calls"} value={completedCol?fmt(callTotal):"Not available"} note={completedCol?"Total completed in selected data":"No completed-call measure detected"} icon={<CheckCircle2 size={17}/>} />
    <Metric label="Call attainment" value={plannedCol&&completedCol?fmt(attainment)+"%":"Not available"} note={plannedCol&&completedCol?fmt(callTotal)+" completed of "+fmt(plannedTotal)+" planned":"Requires planned and completed measures"} icon={<Activity size={17}/>} />
-   <Metric label="Critical contact points" value={criticalCol?fmt(criticalRows.length):"Not available"} note={criticalCol?"Rows explicitly marked critical":"No explicit critical field detected"} icon={<Users size={17}/>} />
-   <Metric label={qualityCol||"Contact-point quality"} value={qualityCol?fmt(contactQuality):"Not available"} note={qualityCol?"Average of numeric quality values":"No numeric quality field detected"} icon={<CheckCircle2 size={17}/>} />
+   <Metric label="On-Time CP" value={onTimeCol&&totalCpCol?fmt(onTimeRate)+"%":"Not available"} note={onTimeCol&&totalCpCol?onTimeCol+" ÷ "+totalCpCol:"Requires on-time and total contact-point fields"} icon={<CheckCircle2 size={17}/>} />
+   <Metric label="On Location CP" value={onLocationCpCol&&totalCpCol?fmt(onLocationCpRate)+"%":"Not available"} note={onLocationCpCol&&totalCpCol?onLocationCpCol+" ÷ "+totalCpCol:"Requires on-location and total contact-point fields"} icon={<Users size={17}/>} />
   </div>
   <div className="grid gap-4 xl:grid-cols-[1.55fr_1fr]">
    <Panel title="Call volume" subtitle={plannedCol&&completedCol?"Planned vs completed calls by month":"Monthly record volume · planned/completed fields not both detected"}>
@@ -291,8 +300,8 @@ export default function Dashboard(){
    <Panel title="Call attainment & plan fulfilment" subtitle="Monthly completed calls compared with planned calls">
     {monthlyScorecard.length>0&&plannedCol&&completedCol?<ReferenceLineChart data={monthlyScorecard} xKey="month" series={plannedCompletedCol?[{key:"attainment",label:"Call attainment",color:"#0ca995"},{key:"planFulfillment",label:"Plan fulfilment",color:"#527fd7"}]:[{key:"attainment",label:"Call attainment",color:"#0ca995"}]}/>:<p className="py-10 text-xs text-[#62758a]">This chart requires a date, planned and completed fields.</p>}
    </Panel>
-   <Panel title="Contact-point quality" subtitle={qualityCol?"Quality values from "+qualityCol:"Quality indicators detected from available fields"}>
-    {qualityCol?<div className="space-y-4 pt-2"><div className="text-3xl font-bold text-[#152c46]">{fmt(contactQuality)}</div><div className="h-3 overflow-hidden rounded-full bg-[#edf1f5]"><div className="h-full rounded-full bg-[#0ca995]" style={{width:Math.min(100,Math.max(0,contactQuality))+"%"}}/></div><p className="text-xs text-[#62758a]">Average numeric value across records with a quality score.</p></div>:<p className="py-10 text-xs text-[#62758a]">No quality score field was identified. The generator will not invent a quality percentage.</p>}
+   <Panel title="Contact-point quality" subtitle={monthlyQuality.length?"On-time and on-location rates across selected months":qualityCol?"Quality values from "+qualityCol:"Quality indicators detected from available fields"}>
+    {monthlyQuality.length>0?<ReferenceLineChart data={monthlyQuality} xKey="month" series={[...(onTimeCol?[{key:"onTimeRate",label:"On-Time CP",color:"#0ca995"}]:[]),...(onLocationCpCol?[{key:"onLocationRate",label:"On Location CP",color:"#e79945"}]:[])]}/>:qualityCol?<div className="space-y-4 pt-2"><div className="text-3xl font-bold text-[#152c46]">{fmt(contactQuality)}</div><div className="h-3 overflow-hidden rounded-full bg-[#edf1f5]"><div className="h-full rounded-full bg-[#0ca995]" style={{width:Math.min(100,Math.max(0,contactQuality))+"%"}}/></div><p className="text-xs text-[#62758a]">Average numeric value across records with a quality score.</p></div>:<p className="py-10 text-xs text-[#62758a]">No numeric quality or contact-point rate fields were identified.</p>
    {lastContactCounts.length>0&&<div className="mt-3 border-t border-[#edf1f5] pt-3"><p className="mb-2 text-[11px] font-semibold text-[#152c46]">Last contact point</p>{lastContactCounts.slice(0,5).map(x=><div key={x.name} className="flex justify-between border-b border-[#f0f3f6] py-2 text-[11px]"><span>{x.name}</span><b>{fmt(x.value)}</b></div>)}</div>}
    </Panel>
   </div>
