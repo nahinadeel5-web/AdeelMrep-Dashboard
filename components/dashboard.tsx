@@ -244,6 +244,8 @@ export default function Dashboard(){
   return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
  },[filtered,zoneCol,plannedCol,completedCol]);
  const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=locationGroup(clean(r[locationCol])),qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;m.set(k,(m.get(k)||0)+qty)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol,criticalIsNumeric,criticalCol]);
+ const locationTotal=locationMix.reduce((n,x)=>n+x.value,0);
+ const onLocationShare=locationTotal?locationMix.find(x=>x.name==="On Location")?.value/locationTotal*100:0;
  const callTotal=completedCol?filtered.reduce((n,r)=>n+numericValue(r,completedCol),0):0;
  const plannedTotal=plannedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCol),0):0;
  const plannedCompletedTotal=plannedCompletedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCompletedCol),0):0;
@@ -333,7 +335,7 @@ export default function Dashboard(){
     {dailyCritical.length>0?<ReferenceStackedBars data={dailyCritical}/>:<p className="py-8 text-xs text-[#62758a]">Critical records and a date field are required for this chart.</p>}
    </Panel>
    <Panel title="Location status" subtitle="Critical contact-point distribution">
-    {locationMix.length>0?<div className="grid items-center sm:grid-cols-[1fr_1fr]"><ResponsiveContainer width="100%" height={210}><PieChart><Pie data={locationMix} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} stroke="none">{locationMix.map((x,i)=><Cell key={x.name} fill={i===0?"#0ca995":"#e79945"}/>)}</Pie><Tooltip contentStyle={tooltipStyle}/></PieChart></ResponsiveContainer><div className="space-y-3">{locationMix.map(x=><div key={x.name} className="text-xs"><div className="flex justify-between gap-2"><span>{x.name}</span><b>{fmt(x.value)}</b></div></div>)}</div></div>:<p className="py-8 text-xs text-[#62758a]">No on/off-location field was detected.</p>}
+    {locationMix.length>0?<div className="flex items-center justify-center gap-6 py-4"><div className="reference-donut" style={{background:"conic-gradient(#0ca995 "+onLocationShare+"%,#e79945 0)"}}><div className="reference-donut-inner"><b>{fmt(onLocationShare)}%</b><span>On Location</span></div></div><div className="space-y-3 text-xs">{locationMix.map((x,i)=><div key={x.name}><span className="flex items-center gap-2 text-[#62758a]"><i className="h-2 w-2 rounded-sm" style={{background:x.name==="On Location"?"#0ca995":"#e79945"}}/>{x.name}</span><b className="ml-4 mt-1 block text-lg text-[#152c46]">{fmt(x.value)}</b></div>)}</div></div>:<p className="py-8 text-xs text-[#62758a]">No on/off-location field was detected.</p>}
    </Panel>
   </div>
   <Panel title="Critical CP by team" subtitle={teamCol?"Critical records grouped by "+teamCol:"Team critical-point comparison"}>
