@@ -355,7 +355,7 @@ export default function Dashboard(){
   </div>
   )}
   {cpCol&&(<Panel title="Last contact point records" subtitle={cpCol?"Most recent contact-point values grouped by "+cpCol:"Individual contact-point records"}>
-   {filtered.length>0&&cpCol?<div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-xs"><thead><tr><th>Date</th><th>Employee</th><th>Team</th><th>Zone</th><th>Contact point</th><th>Location</th></tr></thead><tbody>{latestContactRows.map((r,i)=><tr key={i}><td>{dateCol?clean(r[dateCol]):"—"}</td><td>{employeeCol?clean(r[employeeCol]):"—"}</td><td>{teamCol?clean(r[teamCol]):"—"}</td><td>{zoneCol?clean(r[zoneCol]):"—"}</td><td>{cpCol?clean(r[cpCol]):"—"}</td><td>{locationCol?clean(r[locationCol]):"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">No contact-point field was detected in this workbook.</p>}
+   {filtered.length>0&&cpCol?<div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-xs"><thead><tr><th>Date</th><th>Employee</th><th>{teamCol?"Team":groupCol||"Group"}</th><th>Zone</th><th>Contact point</th><th>Location</th></tr></thead><tbody>{latestContactRows.map((r,i)=><tr key={i}><td>{dateCol?clean(r[dateCol]):"—"}</td><td>{employeeCol?clean(r[employeeCol]):"—"}</td><td>{teamCol?clean(r[teamCol]):"—"}</td><td>{zoneCol?clean(r[zoneCol]):"—"}</td><td>{cpCol?clean(r[cpCol]):"—"}</td><td>{locationCol?clean(r[locationCol]):"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">No contact-point field was detected in this workbook.</p>}
   </Panel>)}
   
   {criticalCol&&(<div className="mb-1"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0ca995]">Critical contact points</p><h2 className="mt-1 text-xl font-bold text-[#152c46]">Where attention is concentrated</h2></div>
@@ -369,7 +369,7 @@ export default function Dashboard(){
    </Panel>
   </div>
   <Panel title={teamCol?"Critical CP by team":"Critical CP by group"} subtitle={groupCol?"Critical records grouped by "+groupCol:"Group critical-point comparison"}>
-   {teamScorecard.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead><tr><th>Team</th><th className="text-right">Critical CP</th><th className="text-right">Completed calls</th><th className="text-right">Attainment</th></tr></thead><tbody>{teamScorecard.map(x=><tr key={x.team}><td>{x.team}</td><td className="text-right">{fmt(x.critical)}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">Team data is not available.</p>}
+   {teamScorecard.length>0?<div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead><tr><th>{teamCol?"Team":groupCol||"Group"}</th><th className="text-right">Critical CP</th><th className="text-right">Completed calls</th><th className="text-right">Attainment</th></tr></thead><tbody>{teamScorecard.map(x=><tr key={x.team}><td>{x.team}</td><td className="text-right">{fmt(x.critical)}</td><td className="text-right">{completedCol?fmt(x.completed):"—"}</td><td className="text-right">{plannedCol&&completedCol?fmt(x.attainment)+"%":"—"}</td></tr>)}</tbody></table></div>:<p className="py-6 text-xs text-[#62758a]">Team data is not available.</p>}
   </Panel>)}
   
   
