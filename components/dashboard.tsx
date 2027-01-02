@@ -75,7 +75,7 @@ export default function Dashboard(){
   const planned=filtered.reduce((n,r)=>n+numericValue(r,pair.planned),0);
   const actual=filtered.reduce((n,r)=>n+numericValue(r,pair.actual),0);
   return {...pair,plannedTotal:planned,actualTotal:actual,attainment:planned?actual/planned*100:0};
- }).filter(x=>x.planned!==0||x.actual!==0),[measurePairs,filtered]);
+ }).filter(x=>x.plannedTotal!==0||x.actualTotal!==0),[measurePairs,filtered]);
 
  const dateTrend=useMemo(()=>{if(!dateCol)return[];const m=new Map<string,{label:string;records:number;value:number}>();for(const r of filtered){const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)continue;const k=d.length>=7?d.slice(0,7):d;const x=m.get(k)||{label:k,records:0,value:0};x.records++;if(measure)x.value+=numericValue(r,measure);m.set(k,x)}return [...m.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24)},[filtered,dateCol,measure]);
  const categoryCol=dimensionCols.includes(selectedDimension)?selectedDimension:dimensionCols[0];
