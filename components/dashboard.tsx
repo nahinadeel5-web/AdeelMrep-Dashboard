@@ -69,6 +69,17 @@ function scoreName(name: string, terms: string[]) {
   return terms.reduce((score, term) => score + (field.includes(term) ? 1 : 0), 0);
 }
 
+function isMrepSheet(sheet: SheetData) {
+  const names = sheet.columns.map(normalise);
+  const has = (patterns: RegExp[]) => names.some(name => patterns.some(pattern => pattern.test(name)));
+  return has([/^team$/, /team name/, /sales team/]) &&
+    has([/^zone$/, /operating zone/, /^region$/]) &&
+    has([/^month$/, /month name/, /report month/, /^period$/]) &&
+    has([/planned.*call/, /call.*plan/, /calls? planned/, /plan calls/]) &&
+    has([/completed.*call/, /call.*completed/, /calls? done/, /done calls/]) &&
+    has([/contact point/, /^cp$/, /employee name/, /employee id/]);
+}
+
 function Panel({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="panel">
@@ -156,16 +167,13 @@ export default function Dashboard() {
   const [showAllFields, setShowAllFields] = useState(false);
   const [pendingMerge, setPendingMerge] = useState<{ name: string; rows: Row[]; columns: string[] } | null>(null);
 
-  const activeSheet = sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
+  const detectedMrepSheet = sheets.find(isMrepSheet);
+  const activeSheet = detectedMrepSheet || sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
   const rows = activeSheet?.rows || [];
   const columns = activeSheet?.columns || [];
-  const isMrep = ["team", "zone", "month", "planned", "completed"].every(term => columns.some(column => {
-    const name = normalise(column);
-    return term === "planned" ? /planned.*call|call.*plan/.test(name) : term === "completed" ? /completed.*call|call.*completed|calls? done/.test(name) : name === term || name.includes(term);
-  })) && columns.some(column => /contact point|\bcp\b|employee name/.test(normalise(column)));
+  const isMrep = Boolean(detectedMrepSheet || isMrepSheet(activeSheet || { name: "", columns: [], rows: [] }));
 
-
-  function parseWorkbook(file: File): Promise<ParsedWorkbook> {
+    function parseWorkbook(file: File): Promise<ParsedWorkbook> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL("../workers/workbook.worker.ts", import.meta.url));
       worker.onmessage = (event: MessageEvent) => {
@@ -188,7 +196,7 @@ export default function Dashboard() {
     try {
       const workbook = await parseWorkbook(file);
       if (!workbook.sheets.length) throw new Error("No usable worksheets were found.");
-      const best = workbook.sheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan/i.test(column)) && sheet.columns.some(column => /completed.*call|call.*completed/i.test(column))) || workbook.sheets[0];
+      const best = workbook.sheets.find(isMrepSheet) || workbook.sheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan|calls? planned|plan calls/i.test(normalise(column))) && sheet.columns.some(column => /completed.*call|call.*completed|calls? done|done calls/i.test(normalise(column)))) || workbook.sheets[0];
       if (rows.length) {
         setPendingMerge({ name: best.name, rows: best.rows, columns: best.columns });
         setMessage("Choose whether to append this sheet to the current data or replace the dashboard.");
@@ -214,7 +222,7 @@ export default function Dashboard() {
 
   function replaceWithPending() {
     if (!pendingSheets.length) return;
-    const primary = pendingSheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan/i.test(column)) && sheet.columns.some(column => /completed.*call|call.*completed/i.test(column))) || pendingSheets[0];
+    const primary = pendingSheets.find(isMrepSheet) || pendingSheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan|calls? planned|plan calls/i.test(normalise(column))) && sheet.columns.some(column => /completed.*call|call.*completed|calls? done|done calls/i.test(normalise(column)))) || pendingSheets[0];
     setSheets(pendingSheets);
     setActiveSheetName(primary.name);
     setFileName(pendingFileName);
