@@ -59,7 +59,7 @@ export default function Dashboard(){
  const filtered=useMemo(()=>rows.filter(r=>Object.entries(filters).every(([c,v])=>!v||clean(r[c])===v)&&columns.every(c=>!search||clean(r[c]).toLowerCase().includes(search.toLowerCase()))),[rows,filters,search,columns]);
  const suggestedMeasure=useMemo(()=>numericCols.find(c=>fieldScore(c,["completed","actual","sales","revenue","amount","achievement","attainment","calls","volume","target","planned","quantity","score"])>0)||numericCols[0],[numericCols]);
  const measure=numericCols.includes(selectedMeasure)?selectedMeasure:suggestedMeasure;
- const sum=measure?filtered.reduce((a,r)=>a+(isNum(r[measure])?r[measure]:0),0):0;
+ const sum=measure?filtered.reduce((a,r)=>a+numericValue(r,measure),0):0;
  const measurePairs=useMemo(()=>{
   const actualWords=["actual","completed","complete","achieved","done","delivered","visited","attended"];
   const planWords=["planned","plan","target","budget","expected","scheduled"];
@@ -87,7 +87,7 @@ export default function Dashboard(){
   return [...groups.values()].sort((a,b)=>b.actual-a.actual).slice(0,12);
  },[teamCol,categoryCol,measurePairs,filtered]);
  const distribution=useMemo(()=>{if(!categoryCol)return[];const m=new Map<string,number>();filtered.forEach(r=>{const k=clean(r[categoryCol])||"Blank";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10)},[filtered,categoryCol]);
- const comparisons=useMemo(()=>{const dim=teamCol||categoryCol;if(!dim)return[];const m=new Map<string,{name:string;records:number;value:number}>();filtered.forEach(r=>{const k=clean(r[dim])||"Blank";const x=m.get(k)||{name:k,records:0,value:0};x.records++;if(measure&&isNum(r[measure]))x.value+=r[measure];m.set(k,x)});return [...m.values()].sort((a,b)=>b.value-a.value).slice(0,20)},[filtered,teamCol,categoryCol,measure]);
+ const comparisons=useMemo(()=>{const dim=teamCol||categoryCol;if(!dim)return[];const m=new Map<string,{name:string;records:number;value:number}>();filtered.forEach(r=>{const k=clean(r[dim])||"Blank";const x=m.get(k)||{name:k,records:0,value:0};x.records++;if(measure)x.value+=numericValue(r,measure);m.set(k,x)});return [...m.values()].sort((a,b)=>b.value-a.value).slice(0,20)},[filtered,teamCol,categoryCol,measure]);
  const leaderboard=useMemo(()=>{if(!teamCol)return[];const m=new Map<string,{name:string;records:number;total:number;average:number}>();filtered.forEach(r=>{const k=clean(r[teamCol])||"Unassigned";const x=m.get(k)||{name:k,records:0,total:0,average:0};x.records++;if(measure)x.total+=numericValue(r,measure);m.set(k,x)});return [...m.values()].map(x=>({...x,average:x.records?x.total/x.records:0})).sort((a,b)=>b.total-a.total)},[filtered,teamCol,measure]);
  const requestedDimensions=useMemo(()=>{
   const prompt=norm(appliedBrief);
@@ -112,7 +112,7 @@ export default function Dashboard(){
  },[dimensionCols,appliedBrief]);
  const extraBreakdowns=useMemo(()=>requestedDimensions.filter(c=>c!==categoryCol&&c!==teamCol).map(field=>{
   const m=new Map<string,{name:string;records:number;total:number}>();
-  filtered.forEach(r=>{const name=clean(r[field])||"Blank";const x=m.get(name)||{name,records:0,total:0};x.records++;if(measure&&isNum(r[measure]))x.total+=r[measure];m.set(name,x)});
+  filtered.forEach(r=>{const name=clean(r[field])||"Blank";const x=m.get(name)||{name,records:0,total:0};x.records++;if(measure)x.total+=numericValue(r,measure);m.set(name,x)});
   return {field,data:[...m.values()].sort((a,b)=>(measure?b.total-a.total:b.records-a.records)).slice(0,10)};
  }),[requestedDimensions,categoryCol,teamCol,filtered,measure]);
  const rankingColumn=useMemo(()=>columns.find(c=>!numericCols.includes(c)&&fieldScore(c,["employee","staff","person","representative","rep","agent","officer","name"])>0&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size>1)||"",[columns,numericCols,rows]);
