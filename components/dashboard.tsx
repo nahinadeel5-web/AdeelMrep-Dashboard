@@ -161,7 +161,7 @@ export default function Dashboard() {
   const columns = activeSheet?.columns || [];
   const isMrep = ["team", "zone", "month", "planned", "completed"].every(term => columns.some(column => {
     const name = normalise(column);
-    return term === "planned" ? /planned.*call|call.*plan/.test(name) : term === "completed" ? /completed.*call|call.*completed/.test(name) : name === term || name.includes(term);
+    return term === "planned" ? /planned.*call|call.*plan/.test(name) : term === "completed" ? /completed.*call|call.*completed|calls? done/.test(name) : name === term || name.includes(term);
   })) && columns.some(column => /contact point|\bcp\b|employee name/.test(normalise(column)));
 
 
