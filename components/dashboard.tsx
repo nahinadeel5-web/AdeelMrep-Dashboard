@@ -403,11 +403,11 @@ export default function Dashboard() {
         <div className="topbar-inner">
           <div className="brand">
             <span className="brand-icon"><BarChart3 size={19} /></span>
-            <div><strong>Workbook Studio</strong><small>Automatic dashboard generator</small></div>
+            <div><strong>{isMrep ? "M-REP" : "Workbook Studio"}</strong><small>{isMrep ? "Portal Dashboard" : "Automatic dashboard generator"}</small></div>
           </div>
           <div className="topbar-actions">
             {rows.length > 0 && <button className="button button-ghost" onClick={() => input.current?.click()}><UploadCloud size={15} /> Upload another file</button>}
-            {rows.length > 0 && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, rows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
+            {rows.length > 0 && !isMrep && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, rows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
             <input ref={input} type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.ods" className="hidden" onChange={event => upload(event.target.files?.[0])} />
           </div>
         </div>
