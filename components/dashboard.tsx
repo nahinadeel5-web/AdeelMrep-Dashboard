@@ -1,15 +1,14 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Activity, ArrowDownToLine, BarChart3, CalendarDays, CheckCircle2, Database, Filter, Medal, Search, SlidersHorizontal, Sparkles, Table2, Trophy, UploadCloud, Users, X } from "lucide-react";
+import { BarChart, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Activity, ArrowDownToLine, BarChart3, CheckCircle2, Database, Medal, Search, SlidersHorizontal, Sparkles, Trophy, UploadCloud, Users, X } from "lucide-react";
 type Row=Record<string,string|number|boolean|null>;
 const palette=["#245c49","#91b85c","#d7a84c","#6f8db8","#bd8067","#8b78a9","#55a39a","#c66d91"];
 const clean=(v:unknown)=>v===null||v===undefined?"":String(v).trim();
 const isNum=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
 const fmt=(n:number)=>new Intl.NumberFormat("en",{maximumFractionDigits:1}).format(n);
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-const safe=(s:string)=>s.replace(/[&<>"]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":"&quot;");
 function dateValue(v:unknown){if(v instanceof Date)return v.toISOString().slice(0,10);const s=clean(v);if(!s)return "";if(/^\d{4}[-/]\d{1,2}/.test(s))return s.slice(0,10).replaceAll("/","-");const d=new Date(s);return !Number.isNaN(d.getTime())&&s.length>5?d.toISOString().slice(0,10):""}
 function fieldScore(c:string,words:string[]){const n=norm(c);return words.reduce((a,w)=>a+(n.includes(w)?1:0),0)}
 function Panel({title,subtitle,children,action}:{title:string;subtitle?:string;children:React.ReactNode;action?:React.ReactNode}){return <section className="panel min-w-0 p-5"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold text-[#24372c]">{title}</h2>{subtitle&&<p className="mt-1 text-xs text-[#89958b]">{subtitle}</p>}</div>{action}</div>{children}</section>}
@@ -25,13 +24,11 @@ export default function Dashboard(){
  const categorical=useMemo(()=>columns.filter(c=>!numericCols.includes(c)&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size>1&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size<=150),[columns,numericCols,rows]);
  const dateCol=useMemo(()=>columns.find(c=>fieldScore(c,["date","month","period","week","day"])>0)||columns.find(c=>rows.some(r=>dateValue(r[c]))),[columns,rows]);
  const teamCol=useMemo(()=>columns.find(c=>fieldScore(c,["team","sales rep","representative","territory","group","unit","district","branch"])>0&&categorical.includes(c))||columns.find(c=>fieldScore(c,["rep","employee","staff","owner"])>0&&categorical.includes(c)),[columns,categorical]);
- const monthCol=useMemo(()=>columns.find(c=>fieldScore(c,["month","period"])>0&&categorical.includes(c)),[columns,categorical]);
  const dimensionCols=useMemo(()=>categorical.filter(c=>c!==dateCol).sort((a,b)=>{const score=(c:string)=>fieldScore(c,["team","month","zone","region","area","branch","territory","employee","rep","status","product","category","department"]);return score(b)-score(a)}),[categorical,dateCol]);
  const filtered=useMemo(()=>rows.filter(r=>Object.entries(filters).every(([c,v])=>!v||clean(r[c])===v)&&columns.every(c=>!search||clean(r[c]).toLowerCase().includes(search.toLowerCase()))),[rows,filters,search,columns]);
  const suggestedMeasure=useMemo(()=>numericCols.find(c=>fieldScore(c,["completed","actual","sales","revenue","amount","achievement","attainment","calls","volume","target","planned","quantity","score"])>0)||numericCols[0],[numericCols]);
  const measure=numericCols.includes(selectedMeasure)?selectedMeasure:suggestedMeasure;
  const sum=measure?filtered.reduce((a,r)=>a+(isNum(r[measure])?r[measure]:0),0):0;
- const ratioCols=numericCols.filter(c=>fieldScore(c,["percent","percentage","rate","attainment","achievement","fulfilment","fulfillment"])>0);
  const dateTrend=useMemo(()=>{if(!dateCol)return[];const m=new Map<string,{label:string;records:number;value:number}>();for(const r of filtered){const d=dateValue(r[dateCol])||clean(r[dateCol]);if(!d)continue;const k=d.length>=7?d.slice(0,7):d;const x=m.get(k)||{label:k,records:0,value:0};x.records++;if(measure&&isNum(r[measure]))x.value+=r[measure];m.set(k,x)}return [...m.values()].sort((a,b)=>a.label.localeCompare(b.label)).slice(-24)},[filtered,dateCol,measure]);
  const categoryCol=dimensionCols.includes(selectedDimension)?selectedDimension:dimensionCols[0];
  const distribution=useMemo(()=>{if(!categoryCol)return[];const m=new Map<string,number>();filtered.forEach(r=>{const k=clean(r[categoryCol])||"Blank";m.set(k,(m.get(k)||0)+1)});return [...m].map(([name,value])=>({name,value})).sort((a,b)=>b.value-a.value).slice(0,10)},[filtered,categoryCol]);
