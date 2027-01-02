@@ -410,8 +410,8 @@ export default function Dashboard() {
       <header className="dashboard-topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <span className="brand-icon"><BarChart3 size={19} /></span>
-            <div><strong>{isMrep ? "M-REP" : "Workbook Studio"}</strong><small>{isMrep ? "Portal Dashboard" : "Automatic dashboard generator"}</small></div>
+            {isMrep ? <svg className="mrep-mark" width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#42dbc0"/><path d="M8 24V11l9 10 9-10v13" fill="none" stroke="#10263e" strokeWidth="3.5" strokeLinejoin="round"/></svg> : <span className="brand-icon"><BarChart3 size={19} /></span>}
+            <div><strong>{isMrep ? "M-REP" : "Workbook Studio"}</strong><small>{isMrep ? "Field operations" : "Automatic dashboard generator"}</small></div>
           </div>
           <div className="topbar-actions">
             {rows.length > 0 && <button className="button button-ghost" onClick={() => input.current?.click()}><UploadCloud size={15} /> Upload another file</button>}
