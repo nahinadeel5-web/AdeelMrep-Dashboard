@@ -100,7 +100,7 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
   const [zone, setZone] = useState("ALL");
   const [search, setSearch] = useState("");
   const [explorerMode, setExplorerMode] = useState<"teams"|"zones"|"employees">("teams");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(0);\n  const [critSearch, setCritSearch] = useState("");\n  const [critLocationFilter, setCritLocationFilter] = useState("ALL");\n  const [critMeetingFilter, setCritMeetingFilter] = useState("ALL");\n  const [critPage, setCritPage] = useState(0);
   const monthOptions = useMemo(() => [...new Set(rows.map(r => monthName(r[f.month])).filter(Boolean))], [rows, f.month]);
   const teams = useMemo(() => [...new Set(rows.map(r => clean(r[f.team])).filter(Boolean))].sort(), [rows, f.team]);
   const zones = useMemo(() => [...new Set(rows.map(r => clean(r[f.zone])).filter(Boolean))].sort(), [rows, f.zone]);
@@ -135,6 +135,13 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
     (!zone || zone==="ALL" || !cf.zone || clean(r[cf.zone])===zone) &&
     (!month || month==="ALL" || !cf.date || monthName(r[cf.date])===month)
   );
+  const criticalFilteredRows = useMemo(() => criticalRows.filter(r =>
+    (critLocationFilter==="ALL" || !cf.location || clean(r[cf.location])===critLocationFilter) &&
+    (critMeetingFilter==="ALL" || !cf.meeting || clean(r[cf.meeting])===critMeetingFilter) &&
+    (!critSearch || criticalColumns.some(c=>clean(r[c]).toLowerCase().includes(critSearch.toLowerCase())))
+  ), [criticalRows,critLocationFilter,critMeetingFilter,critSearch,cf.location,cf.meeting,criticalColumns]);
+  const criticalMeetings = [...new Set((criticalSheet?.rows||[]).map(r=>clean(r[cf.meeting])).filter(Boolean))].sort();
+  const criticalLocations = [...new Set((criticalSheet?.rows||[]).map(r=>clean(r[cf.location])).filter(Boolean))].sort();
   const criticalLocation = cf.location ? [
     {name:"On location",value:criticalRows.filter(r=>/^(on|local|yes|true|1)$/i.test(clean(r[cf.location]))).length,color:C.teal},
     {name:"Off location",value:criticalRows.filter(r=>/^(off|outstation|no|false|0)$/i.test(clean(r[cf.location]))).length,color:C.orange}
@@ -221,7 +228,7 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
       <div className="mr-chart-pair"><Panel title="Critical CP by day" subtitle="On Location and Off Location"><div className="mr-chart"><ReferenceCriticalDaily data={criticalDaily}/></div></Panel>
         <Panel title="Location status" subtitle="Share of critical CP marked on location"><Donut data={criticalLocation} totalLabel="critical CP"/><div className="mr-location-rails">{criticalLocation.map(x=><div key={x.name}><div><span>{x.name}</span><b>{percent(x.value,criticalRows.length).toFixed(1)}% · {fmt(x.value)}</b></div><div className="mr-rail"><i style={{width:percent(x.value,criticalRows.length)+"%",background:x.color}}/></div></div>)}</div></Panel></div>
       <Panel title="Critical CP by team" subtitle="Volume and location mix by team"><div className="mr-table-wrap"><table className="mr-table"><thead><tr><th>Team</th><th>Critical CP</th><th>Share of selected CP</th><th>On Location</th><th>Off Location</th><th>On Location %</th></tr></thead><tbody>{criticalTeam.map(x=><tr key={x.name}><td><button className="mr-link" onClick={()=>setTeam(x.name)}>{x.name}</button></td><td>{fmt(x.value)}</td><td>{percent(x.value,criticalRows.length).toFixed(1)}%</td><td>{fmt(x.on)}</td><td>{fmt(x.off)}</td><td>{percent(x.on,x.value).toFixed(1)}%</td></tr>)}</tbody></table></div></Panel>
-      <Panel title="Critical CP records" subtitle="Source rows for the selected team, zone and month"><div className="mr-table-wrap"><table className="mr-table"><thead><tr>{criticalColumns.slice(0,13).map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{criticalRows.slice(0,40).map((r,i)=><tr key={i}>{criticalColumns.slice(0,13).map(c=><td key={c}>{clean(r[c])||"—"}</td>)}</tr>)}</tbody></table></div><div className="mr-note">Showing {Math.min(40,criticalRows.length)} of {fmt(criticalRows.length)} matching critical contact-point records.</div></Panel>
+      <Panel title="Critical CP records" subtitle="Search, filter and review the source records"><div className="mr-crit-tools"><label><Search size={14}/><input value={critSearch} onChange={e=>{setCritSearch(e.target.value);setCritPage(0)}} placeholder="Search employee, team, CP…"/></label>{cf.location&&<select value={critLocationFilter} onChange={e=>{setCritLocationFilter(e.target.value);setCritPage(0)}}><option value="ALL">All location statuses</option>{criticalLocations.map(x=><option key={x}>{x}</option>)}</select>}{cf.meeting&&<select value={critMeetingFilter} onChange={e=>{setCritMeetingFilter(e.target.value);setCritPage(0)}}><option value="ALL">All meeting types</option>{criticalMeetings.map(x=><option key={x}>{x}</option>)}</select>}<button onClick={()=>downloadCSV()}>Export filtered CSV</button></div><div className="mr-table-wrap"><table className="mr-table"><thead><tr>{criticalColumns.slice(0,13).map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{criticalFilteredRows.slice(critPage*10,critPage*10+10).map((r,i)=><tr key={critPage*10+i}>{criticalColumns.slice(0,13).map(c=><td key={c}>{clean(r[c])||"—"}</td>)}</tr>)}</tbody></table></div><div className="mr-pager"><span>{fmt(criticalFilteredRows.length)} matching records · {criticalFilteredRows.length?critPage*10+1:0}–{Math.min(critPage*10+10,criticalFilteredRows.length)}</span><div><button disabled={critPage===0} onClick={()=>setCritPage(p=>Math.max(0,p-1))}>Previous</button><button disabled={(critPage+1)*10>=criticalFilteredRows.length} onClick={()=>setCritPage(p=>p+1)}>Next</button></div></div></Panel>
     </section>}
 
     <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">PERFORMANCE EXPLORER</span><h2>Search every team, zone or employee</h2><p>Sort the filtered results, page through employees and export the current table to CSV.</p></div>
