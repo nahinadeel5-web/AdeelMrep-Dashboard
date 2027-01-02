@@ -1,4 +1,72 @@
 import * as XLSX from "xlsx";
-type Row=Record<string,string|number|boolean|null>;
-const clean=(v:unknown)=>v===null||v===undefined?"":String(v).trim();
-self.onmessage=(event:MessageEvent)=>{try{const wb=XLSX.read(event.data.buffer,{type:"array",cellDates:true,dense:true});const ws=wb.Sheets[wb.SheetNames[0]];if(!ws)throw new Error("No worksheet was found.");const matrix=XLSX.utils.sheet_to_json<unknown[]>(ws,{header:1,defval:""});const nonempty=matrix.filter(r=>r.some(v=>clean(v)!==""));if(!nonempty.length)throw new Error("This sheet appears to be empty.");const candidates=nonempty.slice(0,50).map((r,index)=>{const vals=r.map(clean).filter(Boolean);const unique=new Set(vals.map(v=>v.toLowerCase())).size;const text=vals.filter(v=>Number.isNaN(Number(v))).length;const hits=vals.filter(v=>/name|date|month|year|zone|region|area|employee|staff|rep|territory|target|actual|achievement|attainment|plan|call|contact|score|status|product|branch|id|code|type/i.test(v)).length;const next=nonempty.slice(index+1,index+5).reduce((a,x)=>a+x.filter(v=>clean(v)!=="").length,0)/4;return{index,filled:vals.length,score:vals.length*2.2+unique*1.5+(vals.length?text/vals.length:0)*12+hits*1.8+Math.min(next,vals.length)*.15}}).filter(x=>x.filled>=2);if(!candidates.length)throw new Error("Could not identify a header row.");const h=candidates.sort((a,b)=>b.score-a.score||b.filled-a.filled||a.index-b.index)[0].index;const seen=new Map<string,number>();const columns=nonempty[h].map((v,i)=>{const x=clean(v)||"Column "+(i+1),n=(seen.get(x)||0)+1;seen.set(x,n);return n===1?x:x+" ("+n+")"});const source=nonempty.slice(h+1),rows:Row[]=[];for(let i=0;i<source.length;i++){const r:Row={};columns.forEach((c,j)=>{const v=source[i][j];r[c]=v instanceof Date?v.toISOString().slice(0,10):(typeof v==="string"||typeof v==="number"||typeof v==="boolean"?v:null)});if(Object.values(r).some(v=>clean(v)!==""))rows.push(r);if(i%10000===0)self.postMessage({type:"progress",value:Math.min(99,Math.round(i/Math.max(1,source.length)*100))})}self.postMessage({type:"done",rows,columns})}catch(e){self.postMessage({type:"error",message:e instanceof Error?e.message:"Could not parse workbook."})}};
+
+type CellValue = string | number | boolean | null;
+type Row = Record<string, CellValue>;
+type ParsedSheet = { name: string; columns: string[]; rows: Row[] };
+
+const clean = (value: unknown) => value === null || value === undefined ? "" : String(value).trim();
+
+function detectHeader(matrix: unknown[][]): number {
+  const candidates = matrix.slice(0, 80).map((row, index) => {
+    const values = row.map(clean).filter(Boolean);
+    const unique = new Set(values.map(value => value.toLowerCase())).size;
+    const text = values.filter(value => Number.isNaN(Number(value.replace(/,/g, "")))).length;
+    const nextRows = matrix.slice(index + 1, index + 5);
+    const nextFilled = nextRows.reduce((total, next) => total + next.filter(value => clean(value) !== "").length, 0) / Math.max(1, nextRows.length);
+    const density = values.length / Math.max(1, row.length);
+    const score = values.length * 2 + unique * 1.8 + (values.length ? text / values.length : 0) * 8 + Math.min(nextFilled, values.length * 2) * 0.2 + density * 2;
+    return { index, count: values.length, score };
+  }).filter(candidate => candidate.count >= 2);
+  return candidates.sort((a, b) => b.score - a.score || b.count - a.count || a.index - b.index)[0]?.index ?? -1;
+}
+
+function parseSheet(name: string, worksheet: XLSX.WorkSheet): ParsedSheet | null {
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1, defval: "", raw: true, blankrows: false });
+  const headerIndex = detectHeader(matrix);
+  if (headerIndex < 0) return null;
+  const headerRow = matrix[headerIndex] ?? [];
+  const seen = new Map<string, number>();
+  const columns = headerRow.map((value, index) => {
+    const base = clean(value) || "Column " + (index + 1);
+    const count = (seen.get(base) ?? 0) + 1;
+    seen.set(base, count);
+    return count === 1 ? base : base + " (" + count + ")";
+  });
+  const rows: Row[] = [];
+  for (const source of matrix.slice(headerIndex + 1)) {
+    const row: Row = {};
+    columns.forEach((column, index) => {
+      const value = source[index];
+      if (value instanceof Date && !Number.isNaN(value.getTime())) row[column] = value.toISOString().slice(0, 10);
+      else if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") row[column] = value;
+      else row[column] = null;
+    });
+    const nonEmpty = Object.values(row).some(value => clean(value) !== "");
+    const repeatedHeader = columns.every((column, index) => clean(row[column]).toLowerCase() === clean(headerRow[index]).toLowerCase());
+    if (nonEmpty && !repeatedHeader) rows.push(row);
+  }
+  return rows.length ? { name, columns, rows } : null;
+}
+
+self.onmessage = (event: MessageEvent<{ buffer: ArrayBuffer }>) => {
+  try {
+    const workbook = XLSX.read(event.data.buffer, { type: "array", cellDates: true, dense: true });
+    const sheets: ParsedSheet[] = [];
+    const names = workbook.SheetNames;
+    if (!names.length) throw new Error("No worksheets were found in this file.");
+    for (let index = 0; index < names.length; index++) {
+      const name = names[index];
+      const worksheet = workbook.Sheets[name];
+      if (worksheet) {
+        const parsed = parseSheet(name, worksheet);
+        if (parsed) sheets.push(parsed);
+      }
+      self.postMessage({ type: "progress", value: Math.round(((index + 1) / names.length) * 95) });
+    }
+    if (!sheets.length) throw new Error("No usable data tables were found. Make sure your sheet has a header row and records underneath it.");
+    sheets.sort((a, b) => b.rows.length - a.rows.length);
+    self.postMessage({ type: "done", sheets });
+  } catch (error) {
+    self.postMessage({ type: "error", message: error instanceof Error ? error.message : "Could not read this workbook." });
+  }
+};
