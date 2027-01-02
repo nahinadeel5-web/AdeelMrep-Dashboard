@@ -245,7 +245,7 @@ export default function Dashboard(){
  },[filtered,zoneCol,plannedCol,completedCol]);
  const locationMix=useMemo(()=>{if(!locationCol)return[];const m=new Map<string,number>();criticalRows.forEach(r=>{const k=locationGroup(clean(r[locationCol])),qty=criticalIsNumeric?Math.max(0,numericValue(r,criticalCol)):1;m.set(k,(m.get(k)||0)+qty)});return [...m].map(([name,value])=>({name,value}))},[criticalRows,locationCol,criticalIsNumeric,criticalCol]);
  const locationTotal=locationMix.reduce((n,x)=>n+x.value,0);
- const onLocationShare=locationTotal?locationMix.find(x=>x.name==="On Location")?.value/locationTotal*100:0;
+ const onLocationShare=locationTotal?((locationMix.find(x=>x.name==="On Location")?.value||0)/locationTotal*100):0;
  const callTotal=completedCol?filtered.reduce((n,r)=>n+numericValue(r,completedCol),0):0;
  const plannedTotal=plannedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCol),0):0;
  const plannedCompletedTotal=plannedCompletedCol?filtered.reduce((n,r)=>n+numericValue(r,plannedCompletedCol),0):0;
