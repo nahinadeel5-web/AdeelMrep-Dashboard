@@ -109,7 +109,7 @@ export default function Dashboard(){
  const measurePairs=useMemo(()=>{
   const actualWords=["actual","completed","complete","achieved","done","delivered","visited","attended"];
   const planWords=["planned","plan","target","budget","expected","scheduled"];
-  const actuals=numericCols.filter(c=>actualWords.some(w=>norm(c).includes(w)));
+  const actuals=numericCols.filter(c=>actualWords.some(w=>norm(c).includes(w))&&!planWords.some(w=>norm(c).includes(w)));
   const plans=numericCols.filter(c=>planWords.some(w=>norm(c).includes(w)));
   return actuals.map(actual=>{
    const a=norm(actual).replace(/actual|completed|complete|achieved|done|delivered|visited|attended/g,"").replace(/calls?/g,"").trim();
@@ -204,12 +204,12 @@ export default function Dashboard(){
  const findField=(words:string[],numericOnly=false)=>columns.find(c=>fieldScore(c,words)>0&&(!numericOnly||numericCols.includes(c)))||"";
  const plannedCol=measurePairs[0]?.planned||findField(["planned calls","calls planned","call plan","target calls","planned"],true);
  const completedCol=measurePairs[0]?.actual||findField(["completed calls","calls completed","actual calls","calls done","completed"],true);
- const plannedCompletedCol=findField(["planned calls completed","planned call completed","planned completed calls","planned completed","planned calls done"],true);
+ const plannedCompletedCol=numericCols.find(c=>c!==plannedCol&&fieldScore(c,["planned calls completed","planned call completed","planned completed calls","planned completed","planned calls done"])>0)||"";
  const employeeCol=findField(["employee name","staff name","employee","officer name","representative","agent","employee id"]);
  const cpCol=findField(["last contact point","contact point","last cp","cp name","point name"]);
  const criticalCol=findField(["critical cp","critical contact","critical point","cp critical"]);
  const locationCol=findField(["location status","cp location","on off location","location type","on location","off location"]);
- const qualityCol=findField(["contact point quality","cp quality","quality score","record quality","data quality"]);
+ const qualityCol=findField(["contact point quality","cp quality","quality score","record quality","data quality"],true);
  const criticalRows=useMemo(()=>{if(!criticalCol)return [];return filtered.filter(r=>{const raw=r[criticalCol];if(isNum(raw))return raw>0;const value=clean(raw).toLowerCase();return /^(yes|y|true|critical|flagged|1|on)$/.test(value)})},[filtered,criticalCol]);
  const monthlyScorecard=useMemo(()=>{
   if(!dateCol)return [];
@@ -310,7 +310,7 @@ export default function Dashboard(){
    </Panel>
   </div>
   <div className="mb-1"><p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#0ca995]">Critical contact points</p><h2 className="mt-1 text-xl font-bold text-[#152c46]">Where attention is concentrated</h2></div>
-  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Critical CP records" value={criticalCol||cpCol?fmt(criticalRows.length):"Not available"} note="Rows classified as critical from source fields" icon={<Activity size={17}/>} /><Metric label="On-location CP" value={locationCol?fmt(locationMix.filter(x=>/on location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked on-location":"Location field not detected"} icon={<CheckCircle2 size={17}/>} /><Metric label="Off-location CP" value={locationCol?fmt(locationMix.filter(x=>/off location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked off-location":"Location field not detected"} icon={<Users size={17}/>} /><Metric label="Critical share" value={criticalCol||cpCol?fmt(criticalRows.length/Math.max(1,filtered.length)*100)+"%":"Not available"} note="Share of filtered records identified as critical" icon={<BarChart3 size={17}/>} /></div>
+  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Critical CP records" value={criticalCol?fmt(criticalRows.length):"Not available"} note={criticalCol?"Rows explicitly marked critical":"No explicit critical flag/count field detected"} icon={<Activity size={17}/>} /><Metric label="On-location CP" value={locationCol?fmt(locationMix.filter(x=>/on location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked on-location":"Location field not detected"} icon={<CheckCircle2 size={17}/>} /><Metric label="Off-location CP" value={locationCol?fmt(locationMix.filter(x=>/off location/i.test(x.name)).reduce((n,x)=>n+x.value,0)):"Not available"} note={locationCol?"Critical records marked off-location":"Location field not detected"} icon={<Users size={17}/>} /><Metric label="Critical share" value={criticalCol?fmt(criticalRows.length/Math.max(1,filtered.length)*100)+"%":"Not available"} note="Share of filtered records identified as critical" icon={<BarChart3 size={17}/>} /></div>
   <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
    <Panel title="Critical CP by day" subtitle="Stacked daily count by on-location and off-location">
     {dailyCritical.length>0?<ReferenceStackedBars data={dailyCritical}/>:<p className="py-8 text-xs text-[#62758a]">Critical records and a date field are required for this chart.</p>}
