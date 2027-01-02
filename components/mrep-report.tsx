@@ -126,6 +126,7 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
   const topTeam = byTeam[0];
   const peakMonth = [...monthly].sort((a,b)=>b.done-a.done)[0];
   const criticalRows = (criticalSheet?.rows || []).filter(r =>
+    (!cf.status || /critical/i.test(clean(r[cf.status]))) &&
     (!team || team==="ALL" || !cf.team || clean(r[cf.team])===team) &&
     (!zone || zone==="ALL" || !cf.zone || clean(r[cf.zone])===zone) &&
     (!month || month==="ALL" || !cf.date || monthName(r[cf.date])===month)
@@ -137,13 +138,13 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
   const criticalDaily = useMemo(() => {
     if (!cf.date || !cf.location) return [];
     const map=new Map<string,{day:string;on:number;off:number}>();
-    criticalRows.forEach(r=>{const day=clean(r[cf.date]);if(!day)return;const x=map.get(day)||{day:shortDate(day),on:0,off:0};if(/^(on|local|yes|true|1)$/i.test(clean(r[cf.location])))x.on++;else x.off++;map.set(day,x)});
+    criticalRows.forEach(r=>{const day=clean(r[cf.date]);if(!day)return;const x=map.get(day)||{day,on:0,off:0};if(/^(on|local|yes|true|1)$/i.test(clean(r[cf.location])))x.on++;else x.off++;map.set(day,x)});
     return [...map.values()].sort((a,b)=>a.day.localeCompare(b.day));
   },[criticalRows,cf.date,cf.location]);
   const completeness = filtered.length && columns.length ? 100*(1-filtered.reduce((a,r)=>a+columns.filter(c=>!clean(r[c])).length,0)/(filtered.length*columns.length)) : 0;
   const flagged = f.flag ? filtered.filter(r=>!!clean(r[f.flag]) && !/^(0|false|no|ok)$/i.test(clean(r[f.flag]))).length : 0;
   const lastCpRows = f.lastCp ? [...filtered].filter(r=>clean(r[f.lastCp])).slice(0,12) : [];
-  const explorerRows: any[] = explorerMode==="teams" ? byTeam : explorerMode==="zones" ? byZone : filtered.filter(r=>clean(r[f.employeeName])).map(r=>({name:clean(r[f.employeeName]),team:clean(r[f.team]),zone:clean(r[f.zone]),done:number(r[f.done]),plan:number(r[f.plan]),attainment:percent(number(r[f.done]),number(r[f.plan])),onTime:0,onLocation:0}));
+  const explorerRows: any[] = explorerMode==="teams" ? byTeam : explorerMode==="zones" ? byZone : (() => { const map = new Map<string, RowData[]>(); filtered.forEach(r => { const name = clean(r[f.employeeName]) || clean(r[f.employee]) || "Unknown"; map.set(name, [...(map.get(name) || []), r]); }); return [...map].map(([name, rs]) => { const a = aggregate(rs, f); return { name, team: clean(rs[0][f.team]), zone: clean(rs[0][f.zone]), ...a, attainment: percent(a.done,a.plan), fulfillment: percent(a.pdc,a.plan), onTime: percent(a.ot,a.cp), onLocation: percent(a.ol,a.cp) }; }).sort((a,b)=>b.done-a.done); })();
   const criticalTeam = useMemo(() => {
     if (!cf.team) return [];
     const map=new Map<string,{name:string;value:number;on:number;off:number}>();
@@ -197,7 +198,7 @@ export default function MrepReport({ fileName, sheets, activeSheetName }: Props)
     </section>
 
     {criticalSheet && <section className="mr-block"><div className="mr-block-head"><span className="mr-eyebrow">CRITICAL CP · {month==="ALL"?"ALL MONTHS":month}</span><h2>Critical contact points: where attention is concentrated</h2><p>This section follows the Team and Zone filters. Use the month filter to focus the critical contact-point review.</p></div>
-      <div className="mr-chart-pair"><Panel title="Critical CP by day" subtitle="On Location and Off Location"><div className="mr-chart"><ResponsiveContainer width="100%" height={255}><BarChart data={criticalDaily} margin={{top:10,right:12,left:0,bottom:4}}><CartesianGrid stroke="#eaf0f5" vertical={false}/><XAxis dataKey="day" tick={{fontSize:9,fill:C.muted}} axisLine={false} tickLine={false}/><YAxis tick={{fontSize:10,fill:C.muted}} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip}/><Bar dataKey="on" name="On Location" stackId="a" fill={C.teal}/><Bar dataKey="off" name="Off Location" stackId="a" fill={C.orange} radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div></Panel>
+      <div className="mr-chart-pair"><Panel title="Critical CP by day" subtitle="On Location and Off Location"><div className="mr-chart"><ResponsiveContainer width="100%" height={255}><BarChart data={criticalDaily} margin={{top:10,right:12,left:0,bottom:4}}><CartesianGrid stroke="#eaf0f5" vertical={false}/><XAxis dataKey="day" tickFormatter={shortDate} tick={{fontSize:9,fill:C.muted}} axisLine={false} tickLine={false}/><YAxis tick={{fontSize:10,fill:C.muted}} axisLine={false} tickLine={false}/><Tooltip contentStyle={tooltip}/><Bar dataKey="on" name="On Location" stackId="a" fill={C.teal}/><Bar dataKey="off" name="Off Location" stackId="a" fill={C.orange} radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></div></Panel>
         <Panel title="Location status" subtitle="Share of critical CP marked on location"><Donut data={criticalLocation} totalLabel="critical CP"/></Panel></div>
       <Panel title="Critical CP by team" subtitle="Volume and location mix by team"><div className="mr-table-wrap"><table className="mr-table"><thead><tr><th>Team</th><th>Critical CP</th><th>On Location</th><th>Off Location</th><th>On-location share</th></tr></thead><tbody>{criticalTeam.map(x=><tr key={x.name}><td><button className="mr-link" onClick={()=>setTeam(x.name)}>{x.name}</button></td><td>{fmt(x.value)}</td><td>{fmt(x.on)}</td><td>{fmt(x.off)}</td><td>{percent(x.on,x.value).toFixed(1)}%</td></tr>)}</tbody></table></div></Panel>
       <Panel title="Critical CP records" subtitle="Source rows for the selected team, zone and month"><div className="mr-table-wrap"><table className="mr-table"><thead><tr>{criticalColumns.slice(0,13).map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{criticalRows.slice(0,40).map((r,i)=><tr key={i}>{criticalColumns.slice(0,13).map(c=><td key={c}>{clean(r[c])||"—"}</td>)}</tr>)}</tbody></table></div><div className="mr-note">Showing {Math.min(40,criticalRows.length)} of {fmt(criticalRows.length)} matching critical contact-point records.</div></Panel>
