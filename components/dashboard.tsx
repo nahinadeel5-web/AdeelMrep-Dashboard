@@ -99,7 +99,7 @@ function exportCSV(fileName: string, columns: string[], rows: Row[]) {
   const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = (fileName.replace(/\.[^.]+$/, "") || "dashboard-data") + ".csv";
+  anchor.download = (fileName.replace(/\.[^.]+$/, "") || "workbook") + "-dashboard.html";
   anchor.click();
   URL.revokeObjectURL(url);
 }
@@ -119,9 +119,9 @@ function exportDashboard(fileName: string, columns: string[], rows: Row[], metri
     "const D=" + payload + ";",
     "const $=id=>document.getElementById(id);",
     "const text=v=>v===null||v===undefined?'':String(v).trim();",
-    "const num=v=>{if(typeof v==='number'&&Number.isFinite(v))return v;if(typeof v!=='string')return null;const s=v.replace(/[,$£€¥₹%\\\\s]/g,'');return /^-?\\\\d+(\\\\.\\\\d+)?$/.test(s)?Number(s):null};",
+    "const num=v=>{if(typeof v==='number'&&Number.isFinite(v))return v;if(typeof v!=='string')return null;const s=v.replace(/[,$£€¥₹%\\s]/g,'');return /^-?\\d+(\\.\\d+)?$/.test(s)?Number(s):null};",
     "const fmt=n=>Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1});",
-    "const esc=v=>text(v).replace(/[&<>\\\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\\\"':'&quot;',\\\"'\\\":'&#39;'}[c]));",
+    "const esc=v=>text(v).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));",
     "const group=D.dimension,metric=D.metric,date=D.dateColumn;",
     "$('title').textContent=D.fileName||'Workbook dashboard';$('subtitle').textContent=D.rows.length.toLocaleString()+' records · '+D.columns.length+' fields';",
     "if(group){Array.from(new Set(D.rows.map(r=>text(r[group])).filter(Boolean))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;$('group').appendChild(o)})}else{$('group').style.display='none'}",
