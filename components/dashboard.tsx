@@ -111,7 +111,7 @@ export default function Dashboard(){
   filtered.forEach(r=>{const name=clean(r[field])||"Blank";const x=m.get(name)||{name,records:0,total:0};x.records++;if(measure&&isNum(r[measure]))x.total+=r[measure];m.set(name,x)});
   return {field,data:[...m.values()].sort((a,b)=>(measure?b.total-a.total:b.records-a.records)).slice(0,10)};
  }),[requestedDimensions,categoryCol,teamCol,filtered,measure]);
- const rankingColumn=useMemo(()=>dimensionCols.find(c=>fieldScore(c,["employee","staff","person","representative","rep","agent","officer","name"])>0)||"",[dimensionCols]);
+ const rankingColumn=useMemo(()=>columns.find(c=>!numericCols.includes(c)&&fieldScore(c,["employee","staff","person","representative","rep","agent","officer","name"])>0&&new Set(rows.map(r=>clean(r[c])).filter(Boolean)).size>1)||"",[columns,numericCols,rows]);
  const rankings=useMemo(()=>{
   if(!rankingColumn||!measure)return [];
   const groups=new Map<string,{name:string;records:number;total:number}>();
