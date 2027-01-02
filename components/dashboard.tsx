@@ -9,7 +9,7 @@ const clean=(v:unknown)=>v===null||v===undefined?"":String(v).trim();
 const isNum=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
 const fmt=(n:number)=>new Intl.NumberFormat("en",{maximumFractionDigits:1}).format(n);
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-const safe=(s:string)=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]||c));
+const safe=(s:string)=>s.replace(/[&<>"]/g,c=>c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":"&quot;");
 function dateValue(v:unknown){if(v instanceof Date)return v.toISOString().slice(0,10);const s=clean(v);if(!s)return "";if(/^\d{4}[-/]\d{1,2}/.test(s))return s.slice(0,10).replaceAll("/","-");const d=new Date(s);return !Number.isNaN(d.getTime())&&s.length>5?d.toISOString().slice(0,10):""}
 function fieldScore(c:string,words:string[]){const n=norm(c);return words.reduce((a,w)=>a+(n.includes(w)?1:0),0)}
 function Panel({title,subtitle,children,action}:{title:string;subtitle?:string;children:React.ReactNode;action?:React.ReactNode}){return <section className="panel min-w-0 p-5"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-bold text-[#24372c]">{title}</h2>{subtitle&&<p className="mt-1 text-xs text-[#89958b]">{subtitle}</p>}</div>{action}</div>{children}</section>}
@@ -42,11 +42,29 @@ export default function Dashboard(){
  function setFilter(c:string,v:string){setFilters(p=>({...p,[c]:v}));setPage(0)}
  function exportXlsx(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(filtered),"Filtered data");XLSX.writeFile(wb,"insight-workspace-data.xlsx")}
  function exportDashboard(){
-  const payload=safe(JSON.stringify({columns,rows:filtered},null,2));
-  const html="<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>"+safe(fileName)+"</title><style>body{font:14px system-ui;background:#f4f6f2;color:#20352a;margin:0;padding:30px}main{max-width:1200px;margin:auto;background:white;padding:24px;border-radius:16px}pre{white-space:pre-wrap;overflow:auto;background:#f7f9f6;padding:16px;border-radius:10px}</style></head><body><main><h1>"+safe(fileName)+"</h1><p>"+fmt(filtered.length)+" records · "+columns.length+" fields</p><h2>Exported dashboard data</h2><pre>"+payload+"</pre></main></body></html>";
-  const url=URL.createObjectURL(new Blob([html],{type:"text/html"}));
-  const a=document.createElement("a");a.href=url;a.download="interactive-dashboard.html";a.click();URL.revokeObjectURL(url);
-  setMessage("Standalone dashboard downloaded.");
+  const doc=document.implementation.createHTMLDocument(fileName||"Interactive dashboard");
+  const style=doc.createElement("style");
+  style.textContent="body{font:14px system-ui;background:#f4f6f2;color:#20352a;margin:0;padding:30px}main{max-width:1200px;margin:auto;background:white;padding:24px;border-radius:16px}pre{white-space:pre-wrap;overflow:auto;background:#f7f9f6;padding:16px;border-radius:10px}";
+  doc.head.appendChild(style);
+  const main=doc.createElement("main");
+  const heading=doc.createElement("h1");
+  heading.textContent=fileName||"Interactive dashboard";
+  const summary=doc.createElement("p");
+  summary.textContent=fmt(filtered.length)+" records · "+columns.length+" fields";
+  const subheading=doc.createElement("h2");
+  subheading.textContent="Exported dashboard data";
+  const pre=doc.createElement("pre");
+  pre.textContent=JSON.stringify({columns,rows:filtered},null,2);
+  main.append(heading,summary,subheading,pre);
+  doc.body.appendChild(main);
+  const html="<!doctype html>"+new XMLSerializer().serializeToString(doc.documentElement);
+  const url=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="interactive-dashboard.html";
+  a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  setMessage("Standalone dashboard data report downloaded.");
  }
  return <main className="min-h-screen"><header className="sticky top-0 z-30 border-b border-[#e5eae4] bg-white/95 backdrop-blur"><div className="mx-auto flex h-[70px] max-w-[1550px] items-center justify-between px-5 lg:px-9"><div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#174d3b] text-[#d7f49a]"><Activity size={21}/></div><div><b className="text-sm">Insight Workspace</b><div className="text-[11px] text-[#849087]">Dynamic business intelligence</div></div></div><div className="flex items-center gap-2"><span className="hidden text-xs text-[#819080] sm:block">{rows.length?fmt(rows.length)+" records analysed":"Ready for a workbook"}</span><button onClick={()=>input.current?.click()} className="flex items-center gap-2 rounded-xl bg-[#174d3b] px-4 py-2.5 text-xs font-semibold text-white"><UploadCloud size={15}/> Upload workbook</button><input ref={input} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={e=>upload(e.target.files?.[0])}/></div></div></header>
  <div className="mx-auto max-w-[1550px] px-5 py-7 lg:px-9">{!rows.length?<div className="mx-auto max-w-3xl py-16 text-center"><div className="mx-auto mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2e5] text-[#174d3b]"><Sparkles size={30}/></div><p className="text-xs font-bold uppercase tracking-[.18em] text-[#82927f]">Automatic business intelligence</p><h1 className="mt-3 text-4xl font-bold tracking-tight">Every column has a story.</h1><p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[#78847b]">Upload a workbook. We inspect its fields and generate the most useful performance views, comparisons, rankings and filters your data supports.</p><button onClick={()=>input.current?.click()} className="mt-7 rounded-xl bg-[#174d3b] px-6 py-3 text-sm font-semibold text-white">Choose Excel or CSV</button><p className="mt-4 text-xs text-[#9aa49b]">Local processing · No paid APIs · 300 MB target</p></div>:<><div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.16em] text-[#7f927c]"><CheckCircle2 size={13}/> Workbook intelligence report</div><h1 className="text-3xl font-bold tracking-tight">{fileName.replace(/\.[^.]+$/,"")}</h1><p className="mt-2 text-sm text-[#879289]">{fmt(filtered.length)} of {fmt(rows.length)} records · {columns.length} fields · {numericCols.length} numeric measures · {categorical.length} dimensions</p></div><div className="flex flex-wrap gap-2"><button onClick={exportXlsx} className="rounded-xl border border-[#dfe6df] bg-white px-3 py-2.5 text-xs font-semibold"><ArrowDownToLine className="mr-1 inline" size={14}/> Excel data</button><button onClick={exportDashboard} className="rounded-xl bg-[#174d3b] px-3 py-2.5 text-xs font-semibold text-white"><ArrowDownToLine className="mr-1 inline" size={14}/> Download dashboard</button><button onClick={()=>input.current?.click()} className="rounded-xl border border-[#dfe6df] bg-white px-3 py-2.5 text-xs font-semibold">Replace file</button></div></div>
