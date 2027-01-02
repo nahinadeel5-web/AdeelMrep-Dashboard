@@ -16,14 +16,14 @@ button,input,select{font:inherit}
 .dashboard-topbar-inner{width:min(1380px,94%);max-width:1380px;height:76px;padding-left:0;padding-right:0}
 .dashboard-brand-mark{background:linear-gradient(145deg,#4268e8,#2846aa)!important;color:#fff!important;border:1px solid #ffffff30;box-shadow:0 6px 18px #3157d54d}
 .dashboard-topbar b{font-size:16px;letter-spacing:-.25px;color:#fff}
-.dashboard-topbar .text-\\[11px\\]{color:#aebbd0}
+.dashboard-topbar .text-\[11px\]{color:#aebbd0}
 .dashboard-topbar button{background:#3157d5;border:1px solid #5474e0;color:#fff;border-radius:11px;padding:11px 17px;box-shadow:0 5px 14px #3157d533;transition:all .18s ease}
 .dashboard-topbar button:hover{background:#4268e8;border-color:#7890ed;transform:translateY(-1px)}
 .dashboard-page{width:min(1380px,94%);max-width:1380px;padding:32px 0 58px}
 .dashboard-report-heading{margin:30px 0 24px}
 .dashboard-report-heading h1{font-size:clamp(29px,3.2vw,39px);letter-spacing:-1.65px;line-height:1.08;color:#172238;font-weight:750}
 .dashboard-report-heading p{color:#7b8799;font-size:13px;line-height:1.65}
-.dashboard-report-heading .text-\\[10px\\]{color:#3157d5;letter-spacing:.17em}
+.dashboard-report-heading .text-\[10px\]{color:#3157d5;letter-spacing:.17em}
 .dashboard-shell button,.dashboard-shell select,.dashboard-shell input{border-radius:10px}
 .dashboard-shell button{transition:background .18s,border-color .18s,transform .18s,box-shadow .18s}
 .dashboard-shell button:active{transform:translateY(1px)}
@@ -60,9 +60,9 @@ button,input,select{font:inherit}
 .dashboard-shell tbody tr:hover{background:#f1f5ff}
 .dashboard-shell tbody tr:last-child td{border-bottom:0}
 .dashboard-shell input:focus,.dashboard-shell select:focus{outline-color:#3157d5}
-.dashboard-shell .bg-\\[\\#174d3b\\]{background:#3157d5!important}
-.dashboard-shell .text-\\[\\#174d3b\\]{color:#3157d5!important}
-.dashboard-shell .bg-\\[\\#71964f\\]{background:#3157d5!important}
-.dashboard-shell .bg-\\[\\#edf1ec\\]{background:#edf1f7!important}
+.dashboard-shell .bg-\[\#174d3b\]{background:#3157d5!important}
+.dashboard-shell .text-\[\#174d3b\]{color:#3157d5!important}
+.dashboard-shell .bg-\[\#71964f\]{background:#3157d5!important}
+.dashboard-shell .bg-\[\#edf1ec\]{background:#edf1f7!important}
 @media(max-width:900px){.dashboard-page{padding-top:23px}.dashboard-analytics-grid>.panel{min-height:320px}}
 @media(max-width:700px){.dashboard-topbar-inner{height:66px}.dashboard-page{padding-top:18px}.dashboard-report-heading{margin:20px 0 17px}.dashboard-analytics-grid>.panel{padding:17px;min-height:300px}.dashboard-filter-panel{padding:14px!important}.dashboard-metric-grid>.panel{min-height:120px}}
