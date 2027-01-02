@@ -172,18 +172,19 @@ export default function Dashboard(){
  const findField=(words:string[],numericOnly=false)=>columns.find(c=>fieldScore(c,words)>0&&(!numericOnly||numericCols.includes(c)))||"";
  const plannedCol=measurePairs[0]?.planned||findField(["planned calls","calls planned","call plan","target calls","planned"],true);
  const completedCol=measurePairs[0]?.actual||findField(["completed calls","calls completed","actual calls","calls done","completed"],true);
+ const plannedCompletedCol=findField(["planned calls completed","planned call completed","planned completed calls","planned completed","planned calls done"],true);
  const employeeCol=findField(["employee name","staff name","employee","officer name","representative","agent","employee id"]);
  const cpCol=findField(["last contact point","contact point","last cp","cp name","point name"]);
  const criticalCol=findField(["critical cp","critical contact","critical point","cp critical"]);
  const locationCol=findField(["location status","cp location","on off location","location type","on location","off location"]);
  const qualityCol=findField(["contact point quality","cp quality","quality score","record quality","data quality"]);
- const criticalRows=useMemo(()=>filtered.filter(r=>{const raw=criticalCol?clean(r[criticalCol]):"";const vals=[raw,cpCol?clean(r[cpCol]):"",statusCol?clean(r[statusCol]):""].join(" ").toLowerCase();return /critical|yes|true|flagged/.test(vals)||(criticalCol&&numericValue(r,criticalCol)>0)}),[filtered,criticalCol,cpCol,statusCol]);
+ const criticalRows=useMemo(()=>{if(!criticalCol)return [];return filtered.filter(r=>{const raw=r[criticalCol];if(isNum(raw))return raw>0;const value=clean(raw).toLowerCase();return /^(yes|y|true|critical|flagged|1|on)$/.test(value)})},[filtered,criticalCol]);
  const monthlyScorecard=useMemo(()=>{
   if(!dateCol)return [];
-  const m=new Map<string,{month:string;planned:number;completed:number;records:number;critical:number}>();
-  filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const key=raw.length>=7?raw.slice(0,7):raw;const x=m.get(key)||{month:key,planned:0,completed:0,records:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(criticalCol&&/critical/i.test(clean(r[criticalCol])))x.critical++;else if(criticalCol&&numericValue(r,criticalCol)>0)x.critical+=numericValue(r,criticalCol);m.set(key,x)});
-  return [...m.values()].sort((a,b)=>a.month.localeCompare(b.month)).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
- },[filtered,dateCol,plannedCol,completedCol,criticalCol]);
+  const m=new Map<string,{month:string;planned:number;completed:number;plannedCompleted:number;records:number;critical:number}>();
+  filtered.forEach(r=>{const raw=dateValue(r[dateCol])||clean(r[dateCol]);if(!raw)return;const key=raw.length>=7?raw.slice(0,7):raw;const x=m.get(key)||{month:key,planned:0,completed:0,plannedCompleted:0,records:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(plannedCompletedCol)x.plannedCompleted+=numericValue(r,plannedCompletedCol);if(criticalCol){const v=r[criticalCol];x.critical+=isNum(v)?Math.max(0,v):(/^(yes|y|true|critical|flagged|1|on)$/i.test(clean(v))?1:0)}m.set(key,x)});
+  return [...m.values()].sort((a,b)=>a.month.localeCompare(b.month)).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0,planFulfillment:x.planned?x.plannedCompleted/x.planned*100:0,unplannedCompleted:Math.max(0,x.completed-x.plannedCompleted)}));
+ },[filtered,dateCol,plannedCol,completedCol,plannedCompletedCol,criticalCol]);
  const dailyCritical=useMemo(()=>{
   if(!dateCol||!criticalRows.length)return [];
   const m=new Map<string,{day:string;on:number;off:number}>();
@@ -192,10 +193,10 @@ export default function Dashboard(){
  },[dateCol,criticalRows,locationCol]);
  const teamScorecard=useMemo(()=>{
   if(!teamCol)return [];
-  const m=new Map<string,{team:string;records:number;planned:number;completed:number;critical:number}>();
-  filtered.forEach(r=>{const name=clean(r[teamCol])||"Unassigned";const x=m.get(name)||{team:name,records:0,planned:0,completed:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(criticalCol&&/critical/i.test(clean(r[criticalCol])))x.critical++;m.set(name,x)});
-  return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0}));
- },[filtered,teamCol,plannedCol,completedCol,criticalCol]);
+  const m=new Map<string,{team:string;records:number;planned:number;completed:number;plannedCompleted:number;critical:number}>();
+  filtered.forEach(r=>{const name=clean(r[teamCol])||"Unassigned";const x=m.get(name)||{team:name,records:0,planned:0,completed:0,plannedCompleted:0,critical:0};x.records++;if(plannedCol)x.planned+=numericValue(r,plannedCol);if(completedCol)x.completed+=numericValue(r,completedCol);if(plannedCompletedCol)x.plannedCompleted+=numericValue(r,plannedCompletedCol);if(criticalCol){const v=r[criticalCol];x.critical+=isNum(v)?Math.max(0,v):(/^(yes|y|true|critical|flagged|1|on)$/i.test(clean(v))?1:0)}m.set(name,x)});
+  return [...m.values()].sort((a,b)=>b.completed-a.completed).map(x=>({...x,attainment:x.planned?x.completed/x.planned*100:0,planFulfillment:x.planned?x.plannedCompleted/x.planned*100:0}));
+ },[filtered,teamCol,plannedCol,completedCol,plannedCompletedCol,criticalCol]);
  const zoneScorecard=useMemo(()=>{
   if(!zoneCol)return [];
   const m=new Map<string,{zone:string;records:number;planned:number;completed:number}>();
