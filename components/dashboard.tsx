@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import MrepReport from "./mrep-report";
 import {
   Activity, ArrowDownToLine, BarChart3, CalendarDays, CheckCircle2, ChevronDown,
   Database, FileSpreadsheet, Filter, Layers3, Search, Sparkles, Table2,
@@ -66,6 +67,17 @@ function shortPeriod(value: string) {
 function scoreName(name: string, terms: string[]) {
   const field = normalise(name);
   return terms.reduce((score, term) => score + (field.includes(term) ? 1 : 0), 0);
+}
+
+function isMrepSheet(sheet: SheetData) {
+  const names = sheet.columns.map(normalise);
+  const has = (patterns: RegExp[]) => names.some(name => patterns.some(pattern => pattern.test(name)));
+  return has([/^team$/, /team name/, /sales team/]) &&
+    has([/^zone$/, /operating zone/, /^region$/]) &&
+    has([/^month$/, /month name/, /report month/, /^period$/]) &&
+    has([/planned.*call/, /call.*plan/, /calls? planned/, /plan calls/]) &&
+    has([/completed.*call/, /call.*completed/, /calls? done/, /done calls/]) &&
+    has([/contact point/, /^cp$/, /employee name/, /employee id/]);
 }
 
 function Panel({ title, subtitle, action, children }: { title: string; subtitle?: string; action?: React.ReactNode; children: React.ReactNode }) {
@@ -155,11 +167,13 @@ export default function Dashboard() {
   const [showAllFields, setShowAllFields] = useState(false);
   const [pendingMerge, setPendingMerge] = useState<{ name: string; rows: Row[]; columns: string[] } | null>(null);
 
-  const activeSheet = sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
+  const detectedMrepSheet = sheets.find(isMrepSheet);
+  const activeSheet = detectedMrepSheet || sheets.find(sheet => sheet.name === activeSheetName) || sheets[0];
   const rows = activeSheet?.rows || [];
   const columns = activeSheet?.columns || [];
+  const isMrep = Boolean(detectedMrepSheet || isMrepSheet(activeSheet || { name: "", columns: [], rows: [] }));
 
-  function parseWorkbook(file: File): Promise<ParsedWorkbook> {
+    function parseWorkbook(file: File): Promise<ParsedWorkbook> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(new URL("../workers/workbook.worker.ts", import.meta.url));
       worker.onmessage = (event: MessageEvent) => {
@@ -182,7 +196,7 @@ export default function Dashboard() {
     try {
       const workbook = await parseWorkbook(file);
       if (!workbook.sheets.length) throw new Error("No usable worksheets were found.");
-      const best = workbook.sheets[0];
+      const best = workbook.sheets.find(isMrepSheet) || workbook.sheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan|calls? planned|plan calls/i.test(normalise(column))) && sheet.columns.some(column => /completed.*call|call.*completed|calls? done|done calls/i.test(normalise(column)))) || workbook.sheets[0];
       if (rows.length) {
         setPendingMerge({ name: best.name, rows: best.rows, columns: best.columns });
         setMessage("Choose whether to append this sheet to the current data or replace the dashboard.");
@@ -208,12 +222,13 @@ export default function Dashboard() {
 
   function replaceWithPending() {
     if (!pendingSheets.length) return;
+    const primary = pendingSheets.find(isMrepSheet) || pendingSheets.find(sheet => sheet.columns.some(column => /planned.*call|call.*plan|calls? planned|plan calls/i.test(normalise(column))) && sheet.columns.some(column => /completed.*call|call.*completed|calls? done|done calls/i.test(normalise(column)))) || pendingSheets[0];
     setSheets(pendingSheets);
-    setActiveSheetName(pendingSheets[0].name);
+    setActiveSheetName(primary.name);
     setFileName(pendingFileName);
     setPendingMerge(null); setPendingSheets([]); setPendingFileName("");
     setSearch(""); setMeasureChoice(""); setDimensionChoice(""); setGroupFilter(""); setPeriodFilter(""); setPage(0);
-    setMessage("Dashboard replaced with " + pendingSheets[0].rows.length.toLocaleString() + " records.");
+    setMessage("Dashboard replaced with " + primary.rows.length.toLocaleString() + " records.");
   }
 
   function appendPending() {
@@ -395,12 +410,12 @@ export default function Dashboard() {
       <header className="dashboard-topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <span className="brand-icon"><BarChart3 size={19} /></span>
-            <div><strong>Workbook Studio</strong><small>Automatic dashboard generator</small></div>
+            {isMrep ? <svg className="mrep-mark" width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#42dbc0"/><path d="M8 24V11l9 10 9-10v13" fill="none" stroke="#10263e" strokeWidth="3.5" strokeLinejoin="round"/></svg> : <span className="brand-icon"><BarChart3 size={19} /></span>}
+            <div><strong>{isMrep ? "M-REP" : "Workbook Studio"}</strong><small>{isMrep ? "Field operations" : "Automatic dashboard generator"}</small></div>
           </div>
           <div className="topbar-actions">
             {rows.length > 0 && <button className="button button-ghost" onClick={() => input.current?.click()}><UploadCloud size={15} /> Upload another file</button>}
-            {rows.length > 0 && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, rows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
+            {rows.length > 0 && !isMrep && <button className="button button-light" onClick={() => exportDashboard(fileName, columns, rows, measure, dimension, dateColumn)}><ArrowDownToLine size={15} /> Download dashboard</button>}
             <input ref={input} type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.ods" className="hidden" onChange={event => upload(event.target.files?.[0])} />
           </div>
         </div>
@@ -424,6 +439,8 @@ export default function Dashboard() {
           </div>
           <div className="upload-formats"><FileSpreadsheet size={17} /><span>Excel (.xlsx, .xls, .xlsm)</span><span>CSV</span><span>OpenDocument (.ods)</span><span>Up to 300 MB</span></div>
         </section>
+      ) : isMrep ? (
+        <MrepReport fileName={fileName} sheets={sheets} activeSheetName={activeSheet?.name || ""} />
       ) : (
         <div className="dashboard-content">
           <div className="report-heading">
